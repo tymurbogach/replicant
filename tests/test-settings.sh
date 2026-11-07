@@ -71,6 +71,18 @@ export HYPRCTL_OPTIONS="$TMP/hyprctl-options"
 
 # shellcheck source=/dev/null
 source "$CORE" 2>/dev/null
+# Synthetic legacy-shaped fields exercise generic JSON readers and writers.
+# Omarchy 4.5 no longer exposes these fields in the production registry.
+for retired in idle.lazyDpms idle.lazySuspendAc idle.lazySuspendBatt bar.transparent bar.centerAnchor; do
+  check_false "retired setting $retired is not offered" find_setting "$retired"
+done
+SETTINGS+=(
+  "idle.lazyDpms|Idle & power|$HOME/.config/omarchy/shell.json|.idle.lazyDpms|number|Test|s|60|7200|||||60|min|"
+  "idle.lazySuspendAc|Idle & power|$HOME/.config/omarchy/shell.json|.idle.lazySuspendAc|number|Test|s|0|14400|||||60|min|"
+  "idle.lazySuspendBatt|Idle & power|$HOME/.config/omarchy/shell.json|.idle.lazySuspendBatt|number|Test|s|0|14400|||||60|min|"
+  "bar.transparent|Appearance|$HOME/.config/omarchy/shell.json|.bar.transparent|bool|Test|||||||1||"
+  "bar.centerAnchor|Appearance|$HOME/.config/omarchy/shell.json|.bar.centerAnchor|string|Test|||||||1||"
+)
 # replicant-core.sh sets -euo pipefail; these tests deliberately call failing
 # commands, so relax that in this shell only.
 set +e +u
@@ -83,6 +95,7 @@ section "reading — one per storage format"
 check "JSON number"                  "300"   "$(get_setting_value idle.screensaver)"
 check "JSON number that is zero"     "0"     "$(get_setting_value idle.lazySuspendAc)"
 check "JSON enum"                    "top"   "$(get_setting_value bar.position)"
+check "legacy opaque bar is read"    "opaque" "$(get_setting_value bar.background)"
 check "JSON bool that is false"      "false" "$(get_setting_value bar.transparent)"
 check "TOML int"                     "14"    "$(get_setting_value font.baseSize)"
 check "Lua int"                      "40"    "$(get_setting_value input.repeatRate)"
@@ -135,7 +148,7 @@ check "single-line file written"     "nvim"   "$(get_setting_value default.edito
 section "refusing bad input — the value must not move"
 check_false "non-numeric rejected"        set_setting_value idle.screensaver abc
 check "…and the value is unchanged"  "240" "$(get_setting_value idle.screensaver)"
-check_false "below minimum rejected"      set_setting_value idle.screensaver 1
+check_false "below minimum rejected"      set_setting_value idle.screensaver -1
 check_false "above maximum rejected"      set_setting_value idle.screensaver 999999
 check "…still unchanged"             "240" "$(get_setting_value idle.screensaver)"
 check_false "value outside enum rejected" set_setting_value bar.position sideways
@@ -264,7 +277,7 @@ lock=$(printf '%s' "$sj" | jq '[.[] | select(.id=="idle.lock")][0]')
 check "the stored value is seconds"        "600"    "$(printf '%s' "$lock" | jq -r '.value')"
 check "the shown value is minutes"         "10"     "$(printf '%s' "$lock" | jq -r '.display_value')"
 check "…labelled as such"                  "min"    "$(printf '%s' "$lock" | jq -r '.display_unit')"
-check "…with the bounds converted too"     "1"      "$(printf '%s' "$lock" | jq -r '.display_min')"
+check "…with the bounds converted too"     "0"      "$(printf '%s' "$lock" | jq -r '.display_min')"
 check "…both of them"                      "120"    "$(printf '%s' "$lock" | jq -r '.display_max')"
 check "a long range steps in fives"        "5"      "$(printf '%s' "$lock" | jq -r '.display_step')"
 check "and the exact value is spelled out" "10 min" "$(printf '%s' "$lock" | jq -r '.value_text')"
@@ -408,8 +421,6 @@ cat > "$HOME/.config/omarchy/shell.json" <<'JSON'
 JSON
 notice_of() { build_settings_json | jq -r --arg id "$1" '[.[] | select(.id==$id)][0].notice'; }
 check "a sane order says nothing"            "" "$(notice_of idle.screensaver)"
-check "…display sleeping first is not a fault" "" "$(notice_of idle.lazyDpms)"
-check "…nor is suspending before the lock"     "" "$(notice_of idle.lazySuspendBatt)"
 
 # Screensaver at 10 min with a 5 min lock: it can never appear.
 jq '.idle.screensaver = 600' "$HOME/.config/omarchy/shell.json" > "$TMP/s.json" && mv "$TMP/s.json" "$HOME/.config/omarchy/shell.json"
@@ -531,8 +542,8 @@ for entry in "${SETTINGS[@]}"; do
   check_true "hint fits: $id" test "${#h}" -le "$HINT_MAX"
 done
 
-section "100 settings in their new groups"
-check "100 settings total" "100" "${#SETTINGS[@]}"
+section "settings in their groups"
+check "96 settings total" "96" "${#SETTINGS[@]}"
 check "Keyboard holds repeat, delay, layout, numlock and variants" "6" "$(printf '%s\n' "${SETTINGS[@]}" | grep -c '^[^|]*|Keyboard|')"
 check "Mouse & pointer holds eight" "8" "$(printf '%s\n' "${SETTINGS[@]}" | grep -c '^[^|]*|Mouse & pointer|')"
 check "Touchpad holds seven" "7" "$(printf '%s\n' "${SETTINGS[@]}" | grep -c '^[^|]*|Touchpad|')"
@@ -543,7 +554,7 @@ for g in "Keyboard" "Mouse & pointer" "Touchpad" "Windows"; do
   check_true "group declared: $g" grep -q "^$g|" < <(printf '%s\n' "${SETTING_GROUPS[@]}")
 done
 sj=$(build_settings_json)
-check "panel sees 100 rows on a laptop" "100" "$(printf '%s' "$sj" | jq 'length')"
+check "panel sees 96 rows on a laptop" "96" "$(printf '%s' "$sj" | jq 'length')"
 check "every row carries blocked_reason" "0" "$(printf '%s' "$sj" | jq '[.[] | select(has("blocked_reason") | not)] | length')"
 # No existing field was removed: id, group, label, type, value, available,
 # value_text, default_text, repo_text, can_revert_default, notice all stay.
@@ -972,7 +983,7 @@ section "portable scalar settings: dwindle, master, group bar, focus, font, anch
 # live compositor). scrolling fullscreen-one-column has no 0.56.2 route and
 # group colors carry no portable scalar, so both stay out (see TASKS.md).
 sj4=$(build_settings_json)
-for nid in window.dwindleBias window.dwindleForceSplit window.dwindlePreserveSplit window.dwindleSmartSplit window.dwindleSplitMultiplier window.masterFactor window.masterNewStatus window.masterOrientation window.groupbarEnabled window.groupbarHeight window.groupbarIndicatorGap window.groupbarIndicatorHeight window.groupbarTitles window.groupbarRounding window.groupbarGradients window.groupbarStacked window.groupbarFontSize input.kbVariant input.kbOptions input.followMouse input.focusOnClose input.floatSwitchFocus font.mono bar.centerAnchor; do
+for nid in window.dwindleBias window.dwindleForceSplit window.dwindlePreserveSplit window.dwindleSmartSplit window.dwindleSplitMultiplier window.masterFactor window.masterNewStatus window.masterOrientation window.groupbarEnabled window.groupbarHeight window.groupbarIndicatorGap window.groupbarIndicatorHeight window.groupbarTitles window.groupbarRounding window.groupbarGradients window.groupbarStacked window.groupbarFontSize input.kbVariant input.kbOptions input.followMouse input.focusOnClose input.floatSwitchFocus font.mono bar.background; do
   check "route $nid is present" "$nid" "$(printf '%s' "$sj4" | jq -r --arg id "$nid" '[.[] | select(.id==$id)][0].id')"
 done
 check "dwindle bias bounds are 0-1" "0,1" "$(printf '%s' "$sj4" | jq -r '[.[] | select(.id=="window.dwindleBias")][0] | "\(.min),\(.max)"')"
@@ -988,8 +999,8 @@ check "dwindle settings domain is Look and feel" "Look & feel" "$(printf '%s' "$
 check "dwindle owner is its Configs row" "hypr/looknfeel.lua" "$(printf '%s' "$sj4" | jq -r '[.[] | select(.id=="window.dwindleBias")][0].entry')"
 check "variant file is input" "$HOME/.config/hypr/input.lua" "$(printf '%s' "$sj4" | jq -r '[.[] | select(.id=="input.kbVariant")][0].file')"
 check "variant domain is Input" "Input" "$(printf '%s' "$sj4" | jq -r '[.[] | select(.id=="input.kbVariant")][0].domain')"
-check "anchor file is shell" "$HOME/.config/omarchy/shell.json" "$(printf '%s' "$sj4" | jq -r '[.[] | select(.id=="bar.centerAnchor")][0].file')"
-check "anchor owner is its Configs row" "omarchy/shell.json" "$(printf '%s' "$sj4" | jq -r '[.[] | select(.id=="bar.centerAnchor")][0].entry')"
+check "bar background file is shell" "$HOME/.config/omarchy/shell.json" "$(printf '%s' "$sj4" | jq -r '[.[] | select(.id=="bar.background")][0].file')"
+check "bar background owner is its Configs row" "omarchy/shell.json" "$(printf '%s' "$sj4" | jq -r '[.[] | select(.id=="bar.background")][0].entry')"
 check "font has a tracked owner" "fontconfig/fonts.conf" "$(setting_save_id font.mono)"
 
 section "portable scalars write, refuse and roll back"
@@ -1015,8 +1026,8 @@ set_setting_value input.kbOptions compose:caps >/dev/null 2>&1; rc=$?
 check "options land" "compose:caps" "$(get_setting_value input.kbOptions)"
 set_setting_value input.kbVariant "" >/dev/null 2>&1; rc=$?
 check "empty variant means none" "0" "$rc"
-set_setting_value bar.centerAnchor omarchy.menu >/dev/null 2>&1; rc=$?
-check "anchor lands" "omarchy.menu" "$(get_setting_value bar.centerAnchor)"
+set_setting_value bar.background glassy >/dev/null 2>&1; rc=$?
+check "bar background lands" "glassy" "$(get_setting_value bar.background)"
 check_false "bias above 1 refused" set_setting_value window.dwindleBias 5
 check_false "force split above 2 refused" set_setting_value window.dwindleForceSplit 9
 check_false "multiplier above 4 refused" set_setting_value window.dwindleSplitMultiplier 99
@@ -1026,8 +1037,7 @@ check_false "unknown orientation refused" set_setting_value window.masterOrienta
 check_false "follow mouse above 3 refused" set_setting_value input.followMouse 9
 check_false "options reject shell metacharacters" set_setting_value input.kbOptions 'a;b'
 check_false "options reject spaces" set_setting_value input.kbOptions 'a b'
-check_false "anchor rejects empty" set_setting_value bar.centerAnchor ''
-check_false "anchor rejects spaces" set_setting_value bar.centerAnchor 'my widget'
+check_false "bar background rejects an invalid value" set_setting_value bar.background 'my widget'
 check_contains "dwindle table renders" 'dwindle = {' "$(cat "$HOME/.config/hypr/looknfeel.lua")"
 check_contains "master table renders" 'master = {' "$(cat "$HOME/.config/hypr/looknfeel.lua")"
 check_contains "group table renders" 'groupbar = {' "$(cat "$HOME/.config/hypr/looknfeel.lua")"

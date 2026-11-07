@@ -65,7 +65,7 @@ section "static: version bump"
 run_step "version" bash "$HERE/check-version-bump.sh" || had_failure=1
 
 section "suites without a phase gate"
-for suite in test-cli test-core test-journey test-modules test-interruptions test-usability; do
+for suite in test-cli test-core test-journey test-modules test-interruptions test-usability test-restore-confirmation; do
   echo "--- $suite ---"
   if out=$(bash "$HERE/$suite.sh" 2>&1); then
     printf '%s\n' "$out"

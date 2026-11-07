@@ -287,6 +287,20 @@ printf '{"bar":{}}' > "$HOME/.config/omarchy/shell.json"
 check_false "missing layout refuses a move" run bar-layout move omarchy.menu --section left --apply
 cp "$TMP/shell.orig" "$HOME/.config/omarchy/shell.json"
 
+section "Omarchy 4.5 bar sections and duplicate protection"
+cat > "$HOME/.config/omarchy/shell.json" <<'JSON'
+{"bar":{"layout":{"left":[],"center":[{"id":"omarchy.clock"}],"centerBegin":[{"id":"sleepwalker"}],"centerEnd":[{"id":"replicant","format":"kept"}],"right":[],"tray":["battery"]}}}
+JSON
+source "$HERE/../bin/lib/structured.sh"
+check_false "enable refuses an existing centerEnd widget" structured_bar_build enable replicant --section right
+check_false "enable refuses an existing string entry" structured_bar_build enable battery --section right
+check "resolve finds centerBegin" "centerBegin" "$(structured_bar_resolve "$HOME/.config/omarchy/shell.json" sleepwalker | cut -d $'\x1f' -f1)"
+check "resolve finds tray strings" "tray" "$(structured_bar_resolve "$HOME/.config/omarchy/shell.json" battery | cut -d $'\x1f' -f1)"
+moved=$(structured_bar_build move replicant --section centerBegin)
+check "move preserves widget settings" "kept" "$(jq -r '.bar.layout.centerBegin[-1].format' <<<"$moved")"
+check "move leaves only one widget" "1" "$(jq '[.bar.layout[][] | select(type == "object" and .id == "replicant")] | length' <<<"$moved")"
+check "list handles string entries" "battery" "$(structured_bar_list --json | jq -r '.[] | select(.section == "tray") | .id')"
+
 section "help names every operation"
 check_contains "shortcut help lists add" "shortcut add" "$(run shortcut --help)"
 check_contains "shortcut help lists remove" "shortcut remove" "$(run shortcut --help)"

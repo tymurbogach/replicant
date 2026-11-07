@@ -409,7 +409,7 @@ structured_compose_build() {
 }
 
 # ── bar layout ────────────────────────────────────────────────────────────
-# shell.json holds the bar under .bar.layout.{left,center,right}: arrays of
+# shell.json holds the bar under .bar.layout: arrays of
 # widget objects. A widget is addressed as an id ("omarchy.clock") or as a
 # section:index pair ("center:2"), which is the only way to name a spacer.
 # jq rewrites the file, so the diff of a first edit also normalizes whatever
@@ -417,8 +417,8 @@ structured_compose_build() {
 
 structured_bar_valid_section() {
   case "$1" in
-    left|center|right) return 0 ;;
-    *) echo "bar-layout: section must be left, center or right" >&2; return 1 ;;
+    left|centerBegin|center|centerEnd|right|tray) return 0 ;;
+    *) echo "bar-layout: unknown section '$1'" >&2; return 1 ;;
   esac
 }
 
@@ -433,18 +433,18 @@ structured_bar_resolve() {
     structured_bar_valid_section "$sect" || return 1
     [[ "$idx" =~ ^[0-9]+$ ]] || { echo "bar-layout: '$spec' is not section:index" >&2; return 1; }
     idx=$((10#$idx))
-    jq -e --arg s "$sect" --argjson i "$idx" '.bar.layout[$s][$i] | .id' "$layout" >/dev/null 2>&1 \
+    jq -e --arg s "$sect" --argjson i "$idx" '.bar.layout[$s][$i] | if type == "object" then .id else . end | strings' "$layout" >/dev/null 2>&1 \
       || { echo "bar-layout: '$spec' names no widget" >&2; return 1; }
-    printf '%s\x1f%s\x1f%s\n' "$sect" "$idx" "$(jq -r --arg s "$sect" --argjson i "$idx" '.bar.layout[$s][$i].id' "$layout")"
+    printf '%s\x1f%s\x1f%s\n' "$sect" "$idx" "$(jq -r --arg s "$sect" --argjson i "$idx" '.bar.layout[$s][$i] | if type == "object" then .id else . end' "$layout")"
     return 0
   fi
   local hits
   hits=$(jq -r --arg id "$spec" '
-    ["left","center","right"] as $ss
-    | range(0;3) as $s
-    | .bar.layout[$ss[$s]] | to_entries[]
-    | select(.value.id == $id)
-    | "\($ss[$s])\u001f\(.key)\u001f\(.value.id)"' "$layout" 2>/dev/null) \
+    ["left","centerBegin","center","centerEnd","right","tray"] as $ss
+    | $ss[] as $s
+    | (.bar.layout[$s] // []) | to_entries[]
+    | select((.value | if type == "object" then .id else . end) == $id)
+    | "\($s)\u001f\(.key)\u001f\($id)"' "$layout" 2>/dev/null) \
     || { echo "bar-layout: '$spec' is absent or ambiguous — use section:index" >&2; return 1; }
   [[ -n "$hits" ]] || { echo "bar-layout: '$spec' is absent or ambiguous — use section:index" >&2; return 1; }
   [[ "$(printf '%s\n' "$hits" | wc -l)" == 1 ]] || { echo "bar-layout: '$spec' matches more than one widget — use section:index" >&2; return 1; }
@@ -458,13 +458,14 @@ structured_bar_list() {
   [[ -f "$file" ]] || { echo "bar-layout: no shell.json at $file" >&2; return 1; }
   if (( json )); then
     jq -c '[.bar.layout | to_entries[] | .key as $s | .value | to_entries[]
-      | {section: $s, index: .key, id: .value.id, size: .value.size}]' "$file" 2>/dev/null \
+      | {section: $s, index: .key, id: (.value | if type == "object" then .id else . end), size: (.value | if type == "object" then .size else null end)}]' "$file" 2>/dev/null \
       || { echo "bar-layout: no bar layout in $file" >&2; return 1; }
     return 0
   fi
   printf 'Bar layout in %s\n' "$file"
   jq -r '.bar.layout | to_entries[] | .key as $s | .value | to_entries[]
-    | "  \($s):\(.key)\t\(.value.id)\(if .value.size != null then " (size \(.value.size))" else "" end)"' \
+    | (.value | if type == "object" then . else {id: .} end) as $v
+    | "  \($s):\(.key)\t\($v.id)\(if $v.size != null then " (size \($v.size))" else "" end)"' \
     "$file" 2>/dev/null || { echo "bar-layout: no bar layout in $file" >&2; return 1; }
 }
 
@@ -497,11 +498,16 @@ structured_bar_build() {
         --index) index="${2:-}"; shift 2 ;;
         *) echo "bar-layout: unknown option '$1'" >&2; return 1 ;;
       esac; done
-      [[ -n "$sect" ]] || { echo "bar-layout: $op needs --section left|center|right" >&2; return 1; }
+      [[ -n "$sect" ]] || { echo "bar-layout: $op needs --section" >&2; return 1; }
       structured_bar_valid_section "$sect" || return 1
       [[ -z "$before" || -z "$after" ]] || { echo "bar-layout: --before and --after exclude each other" >&2; return 1; }
       [[ -z "$index" || "$index" =~ ^[0-9]+$ ]] || { echo "bar-layout: --index must be a number" >&2; return 1; }
       local cur old_sect old_idx
+      if [[ "$op" == "enable" ]] && jq -e --arg id "$id" \
+        '[.bar.layout[]? | .[]? | select((if type == "object" then .id else . end) == $id)] | length > 0' \
+        "$tmp" >/dev/null 2>&1; then
+        echo "bar-layout: '$id' is already on the bar" >&2; return 1
+      fi
       if cur=$(structured_bar_resolve "$tmp" "$id" 2>/dev/null); then
         if [[ "$op" == "enable" ]]; then
           echo "bar-layout: '$id' is already on the bar" >&2; return 1
@@ -533,7 +539,7 @@ structured_bar_build() {
         anchor_idx=$(jq --arg s "$sect" '.bar.layout[$s] | length' "$tmp")
       fi
       jq --arg s "$sect" --argjson at "$anchor_idx" --argjson e "$entry" '
-        .bar.layout[$s] |= (.[0:$at] + [$e] + .[$at:])' "$tmp" > "$tmp.new" || return 1
+        .bar.layout[$s] |= ((. // []) | .[0:$at] + [$e] + .[$at:])' "$tmp" > "$tmp.new" || return 1
       mv -- "$tmp.new" "$tmp"
       ;;
     disable)
@@ -555,7 +561,7 @@ structured_bar_build() {
         --index) index="${2:-}"; shift 2 ;;
         *) echo "bar-layout: unknown option '$1'" >&2; return 1 ;;
       esac; done
-      [[ -n "$sect" ]] || { echo "bar-layout: spacer needs --section left|center|right" >&2; return 1; }
+      [[ -n "$sect" ]] || { echo "bar-layout: spacer needs --section" >&2; return 1; }
       structured_bar_valid_section "$sect" || return 1
       [[ "$size" =~ ^[0-9]+$ && "$size" -ge 1 && "$size" -le 500 ]] \
         || { echo "bar-layout: --size must be 1-500" >&2; return 1; }
@@ -576,7 +582,7 @@ structured_bar_build() {
       fi
       entry=$(jq -cn --argjson n "$size" '{id: "omarchy.spacer", size: $n}')
       jq --arg s "$sect" --argjson at "$anchor_idx" --argjson e "$entry" '
-        .bar.layout[$s] |= (.[0:$at] + [$e] + .[$at:])' "$tmp" > "$tmp.new" || return 1
+        .bar.layout[$s] |= ((. // []) | .[0:$at] + [$e] + .[$at:])' "$tmp" > "$tmp.new" || return 1
       mv -- "$tmp.new" "$tmp"
       ;;
     *) echo "bar-layout: unknown operation '$op'" >&2; return 1 ;;

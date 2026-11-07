@@ -65,15 +65,12 @@
 SETTINGS=(
   # ── Idle & power — ~/.config/omarchy/shell.json, watched live by the shell.
   # Stored in seconds by Omarchy, edited in minutes here.
-  "idle.screensaver|Idle & power|$HOME/.config/omarchy/shell.json|.idle.screensaver|number|Screensaver|s|60|3600||Idle time before the screensaver starts|||60|min|"
-  "idle.lock|Idle & power|$HOME/.config/omarchy/shell.json|.idle.lock|number|Lock screen|s|60|7200||Idle time before the screen locks|||60|min|"
-  "idle.lazyDpms|Idle & power|$HOME/.config/omarchy/shell.json|.idle.lazyDpms|number|Turn off display|s|60|7200||Idle time before the display powers down|||60|min|"
-  "idle.lazySuspendAc|Idle & power|$HOME/.config/omarchy/shell.json|.idle.lazySuspendAc|number|Suspend on AC|s|0|14400||Idle time before suspending on AC power (0 = never)|||60|min|"
-  "idle.lazySuspendBatt|Idle & power|$HOME/.config/omarchy/shell.json|.idle.lazySuspendBatt|number|Suspend on battery|s|0|14400||Idle time before suspending on battery (0 = never)|||60|min|"
+  "idle.screensaver|Idle & power|$HOME/.config/omarchy/shell.json|.idle.screensaver|number|Screensaver|s|0|3600||Idle time before the screensaver starts (0 = never)|||60|min|"
+  "idle.lock|Idle & power|$HOME/.config/omarchy/shell.json|.idle.lock|number|Lock screen|s|0|7200||Idle time before the screen locks (0 = never)|||60|min|"
   # ── Appearance
   "theme.current|Appearance|-|-|theme|Theme|||||The theme applied to the shell, terminals and editor||tokyo-night|1||"
   "bar.position|Appearance|$HOME/.config/omarchy/shell.json|.bar.position|enum|Bar position||||top,bottom,left,right|Which screen edge the status bar sits on|||1||"
-  "bar.transparent|Appearance|$HOME/.config/omarchy/shell.json|.bar.transparent|bool|Transparent bar|||||Let the wallpaper show through the bar|||1||"
+  "bar.background|Appearance|$HOME/.config/omarchy/shell.json|.bar.background|enum|Bar background||||opaque,glassy,none|Choose the bar background||opaque|1||"
   "font.baseSize|Appearance|$HOME/.config/omarchy/shell.toml|font.base-size|toml-int|Interface font size|pt|8|32||Base size every bar, menu and panel font derives from||12|1||"
   "spacing.scale|Appearance|$HOME/.config/omarchy/shell.toml|spacing.scale|toml-float|Interface density|×|0.5|2||Multiplies every margin, gap and control size||1.0|1||0.05"
   "bar.sizeHorizontal|Appearance|$HOME/.config/omarchy/shell.toml|bar.size-horizontal|toml-int|Bar thickness (top/bottom)|px|16|80||Bar height on a horizontal edge; setting it stops the font scaling it||26|1||"
@@ -83,9 +80,6 @@ SETTINGS=(
   # through fontconfig/fonts.conf. The repo copy holds the same XML, so the
   # repo value is parsed out of it. No Omarchy default to revert to.
   "font.mono|Appearance|$HOME/.config/fontconfig/fonts.conf|-|font|Monospace font|||||System monospace font for terminals|||1||"
-  # Which widget the center section centers on. A free string: any installed
-  # widget id works, Omarchy ships omarchy.clock as the default.
-  "bar.centerAnchor|Appearance|$HOME/.config/omarchy/shell.json|.bar.centerAnchor|string|Bar center anchor|||||Widget the center section centers on|||1||"
   # ── Keyboard — Hyprland reads Lua at startup, so these need an explicit reload.
   # Official Hyprland 0.56.2 limits: repeat_rate 0-200, repeat_delay 0-2000.
   "input.repeatRate|Keyboard|$HOME/.config/hypr/input.lua|input:repeat_rate|lua-int|Key repeat rate|/s|0|200||Characters a held key sends per second|hyprctl reload||1||"
@@ -993,6 +987,14 @@ get_setting_value() {
       ;;
     *)
       [[ -f "$file" ]] || return 1
+      if [[ "$1" == bar.background ]]; then
+        raw=$(map_lookup "$file" json "$path" 2>/dev/null || true)
+        if [[ -z "$raw" || "$raw" == null ]]; then
+          raw=$(map_lookup "$file" json .bar.transparent 2>/dev/null || true)
+          if [[ "$raw" == true ]]; then echo none; else echo opaque; fi
+          return 0
+        fi
+      fi
       # A missing key reads as absent, but `false` must not: jq's `//` fires on
       # false as well as null, so a boolean setting that is genuinely off would
       # look like a setting that is not there.

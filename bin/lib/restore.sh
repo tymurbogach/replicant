@@ -4,7 +4,7 @@
 # functions and data and runs nothing. Other modules read its data.
 
 core_restore_command() {
-  local dry="$1" all="$2" yes="$3" only="$4" cat centry label changed total_changed=0 total_failed=0
+  local dry="$1" all="$2" yes="$3" only="$4" cat centry label changed theme_pending total_changed=0 total_failed=0
   local -a pending=()
   [[ -d "$REPO_DIR/.git" ]] || { echo "no repo" >&2; return 1; }
   if [[ -n "$only" ]] && ! find_category "$only" >/dev/null; then
@@ -15,10 +15,12 @@ core_restore_command() {
     centry=$(find_category "$cat") || continue
     label=$(category_field "$centry" 3)
     printf '\n== %s · %s\n' "$cat" "$label" >&2
-    restore_area_extras "$cat" "$dry"
+    restore_area_extras "$cat" 1
     mapfile -t pending < <(restore_pending "$cat")
-    (( ${#pending[@]} )) || { echo "· nothing to change" >&2; continue; }
-    restore_preview "${pending[@]}"
+    theme_pending=0
+    if [[ "$cat" == appearance ]] && restore_theme_pending; then theme_pending=1; fi
+    (( ${#pending[@]} || theme_pending )) || { echo "· nothing to change" >&2; continue; }
+    (( ${#pending[@]} )) && restore_preview "${pending[@]}"
     if (( dry )); then echo "· dry-run: untouched. Repeat with --apply" >&2; continue; fi
     if (( ! all && ! yes )); then
       [[ -r /dev/tty ]] || { echo "$cat needs --yes" >&2; continue; }
@@ -26,6 +28,10 @@ core_restore_command() {
       read -rp "  apply $cat? [y/N] " resp </dev/tty 2>&1 || resp=""
       [[ "$resp" == [yY] ]] || { echo "· $cat skipped" >&2; continue; }
     fi
+    if (( theme_pending )) && ! restore_active_theme 0; then
+      total_failed=$((total_failed + 1))
+    fi
+    (( ${#pending[@]} )) || continue
     # One failing area must not strand the rest: record it and keep going,
     # and report the failure after every area had its turn.
     if changed=$(restore_apply "$cat" "${pending[@]}"); then
@@ -270,10 +276,22 @@ restore_active_theme() {
   if (( dry )); then skip "dry-run: would apply theme '$want' (currently '${current:-unknown}')"; return 0; fi
   if command -v omarchy-theme-set >/dev/null 2>&1; then
     if omarchy-theme-set "$want" >/dev/null 2>&1; then ok "theme -> $want"
-    else warn "could not apply theme '$want' — if it is not installed here: replicant install-theme $want"; fi
+    else warn "could not apply theme '$want' — if it is not installed here: replicant install-theme $want"; return 1; fi
   else
     warn "omarchy-theme-set not found"
+    return 1
   fi
+}
+
+# A theme change needs the same confirmation as restored files.
+restore_theme_pending() {
+  local want current wnorm cnorm
+  want=$(head -n1 "$(repo_path_for omarchy/theme.name)" 2>/dev/null | tr -d '\r' || true)
+  [[ -n "$want" ]] || return 1
+  current=$(omarchy-theme-current 2>/dev/null || true)
+  wnorm=$(tr -cd '[:alnum:]' <<<"${want,,}")
+  cnorm=$(tr -cd '[:alnum:]' <<<"${current,,}")
+  [[ -n "$wnorm" && "$wnorm" != "$cnorm" ]]
 }
 
 # restore_pending <area>: "repo-path|destination|mode" for each entry that a
