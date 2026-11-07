@@ -206,7 +206,7 @@ A plugin with a settings file of its own, `~/.config/omarchy/<name>.json`, also 
   machine's work.
 - **It says whether a save reached GitHub.** If another machine pushed first, the save says so and
   tells you to pull.
-- **100 settings from the panel**, in units that people use: the lock screen is *10 min*, not *600*.
+- **96 settings from the panel**, in units that people use: the lock screen is *10 min*, not *600*.
   Keyboard, mouse, touchpad and windows live in their own groups: repeat rate,
   layout, variant and options, pointer sensitivity and acceleration, focus
   policy, tap-to-click and scroll speed, corners, gaps, borders, layout, dim,
