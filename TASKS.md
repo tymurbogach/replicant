@@ -12,9 +12,9 @@
 
 - What works: `Show changes` (`diff` kind) now wraps long lines inside the reader (`Text.WrapAnywhere` unconditional) and offers Copy for `diff` via the same `wl-copy` path as `output`.
 - Broken or pending work: none in this plan; live manual open on a long-line diff + narrow-bar capture remain as user-side spot-checks (static + offscreen oracle evidence recorded).
-- Git branch: `main` (F01 verified, ready to commit; snapshot `bd260d4` + uncommitted F01).
+- Git branch: `main` (F01 verified and committed; working tree holds only this state update).
 - Last review: `revision` VERDICT: OK on F01 (only live visual checks pending).
-- Existing local changes: `components/TextViewer.qml`, `tests/test-usability.sh`, `manifest.json` (F01) + `TASKS.md` record.
+- Existing local changes: this `TASKS.md` state update only.
 - Required test capabilities and unavailable gates: `qmllint`, `./tests/run-all.sh`, `omarchy plugin validate .` all ran locally; no real browser/service needed; live panel open not available headless.
 - Model family limits: orchestrator + `explora`/`critica`/`codigo`/`revision` ran in the same client family; fresh sessions used per role call (recorded once).
 
