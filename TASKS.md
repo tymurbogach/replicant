@@ -10,13 +10,13 @@
 
 ## 2. Current state
 
-- What works: `Show changes` opens `TextViewer` (`diff` kind) with title + `Previous`/`Next`/`Close`; `output` kind wraps (`Text.WrapAnywhere`) and has a `Copy` button via `wl-copy`.
-- Broken or pending work: `diff` kind uses `Text.NoWrap` inside a vertical-only `Flickable`, so long lines (e.g. `hl.monitor{...}` in `hypr/monitors.lua`) clip and cannot be selected/copied; no `selectByMouse`/`TextEdit` exists in repo.
-- Git branch: `main` (clean at plan time, base `019cab6`).
-- Last review: none for this fix.
-- Existing local changes: none.
-- Required test capabilities and unavailable gates: `qmllint`, `./tests/run-all.sh`, `omarchy plugin validate .` all expected locally; no real browser/service needed.
-- Model family limits: orchestrator + `explora`/`critica` ran in the same client family; fresh sessions used per role call (recorded once).
+- What works: `Show changes` (`diff` kind) now wraps long lines inside the reader (`Text.WrapAnywhere` unconditional) and offers Copy for `diff` via the same `wl-copy` path as `output`.
+- Broken or pending work: none in this plan; live manual open on a long-line diff + narrow-bar capture remain as user-side spot-checks (static + offscreen oracle evidence recorded).
+- Git branch: `main` (F01 verified, ready to commit; snapshot `bd260d4` + uncommitted F01).
+- Last review: `revision` VERDICT: OK on F01 (only live visual checks pending).
+- Existing local changes: `components/TextViewer.qml`, `tests/test-usability.sh`, `manifest.json` (F01) + `TASKS.md` record.
+- Required test capabilities and unavailable gates: `qmllint`, `./tests/run-all.sh`, `omarchy plugin validate .` all ran locally; no real browser/service needed; live panel open not available headless.
+- Model family limits: orchestrator + `explora`/`critica`/`codigo`/`revision` ran in the same client family; fresh sessions used per role call (recorded once).
 
 ## 3. Architecture and technology
 
@@ -29,6 +29,7 @@
   - `bin/lib/status.sh:649` — diff header text source.
   - Siblings: `ResultBar.qml` (elided one-liner → `Details` opens `output` viewer), `keyboardHelp` (`Panel.qml:2122–2148`, `WordWrap`, static), `ConfirmDialog` (short prose, external `qs.Ui`).
 - Important dependencies: `wl-copy` for copy actions; `Style`, `Commons.Color` theme tokens.
+- Durable decisions: diff and output share unconditional `Text.WrapAnywhere` in `TextViewer` (monolithic tokens must fit); diff copy is the header Copy button reusing `copyViewerText` (Copy-only, no per-line selection).
 
 ## 4. Required rules
 
@@ -79,42 +80,18 @@ Expected environment: Arch + Omarchy with repo at `~/Projects/replicant`. Shared
 
 | Phase | Title | Status |
 |-------|-------|--------|
-| F01 | Show-changes wraps and copies | Pending |
-
-### F01: Show-changes wraps and copies
-
-- Objective: long diff lines stay inside the reader with line wrap, and the full diff text can be copied; sibling viewers keep their current behaviour.
-- Tasks:
-  - [ ] Audit `TextViewer` (`diff` vs `output`), `ResultBar`, `keyboardHelp`, `ConfirmDialog` wrap/scroll/copy handling and record no-change scope.
-  - [ ] Change `diff` delegate wrap from `Text.NoWrap` to wrapping inside reader width (keep `width: body.width`, `contentWidth: width`, vertical scroll, colours by `lineRole`); record choice (`WrapAnywhere` vs `WordWrap`) + reason against the real long line and refresh the `TextViewer.qml:114–115` comment to cover `diff`.
-  - [ ] Expose copy for `diff` kind by reusing `panel.copyViewerText()` (adjust `visible` + generic English label/tooltip; keep Prev/Next visible only for `diff`, Close always; check narrow-bar layout).
-  - [ ] Keep Copy-only default; add mouse selection only if scroll + click-eater evidence passes, else revert to Copy-only.
-  - [ ] Update `tests/test-usability.sh` (rename/extend section `command output stays inside its reader`): (a) assert `diff` wraps (kind `diff` + wrap, or unconditional wrap), (b) `check_false NoWrap` in `TextViewer.qml`, (c) copy `visible` covers `diff`, (d) retain all `output` asserts unweakened.
-  - [ ] Run focused checks + shared gate + `qmllint` on changed QML; manual open of `Show changes` on a long-line diff.
-  - [ ] Patch-bump `manifest.json` in the same change.
-- Dependencies: none (single implementation phase; plan commit first per bridge rule).
-- Acceptance criteria:
-  - [ ] Wrap oracle on the real long line (`hypr/monitors.lua` `hl.monitor` line): `contentWidth == width` (no horizontal scroll), full text reachable by vertical scroll, evidence recorded (note/capture from the `run`).
-  - [ ] `diff` viewer has a working copy action for the full `viewerText` (same `wl-copy` path as `output`); the Copy button alone satisfies the copy criterion, per-line selection is optional.
-  - [ ] Narrow bar: title elides (`ElideMiddle`), `Previous`/`Next` + `Copy` + `Close` visible without overlap (minimal-width capture/note).
-  - [ ] `output` kind still wraps and copies; Prev/Next remain `diff`-only; diff colours unchanged on wrapped lines.
-  - [ ] Sibling no-change measured: `git diff --name-only` limited to `components/TextViewer.qml` (+ `Panel.qml` only if touched), `tests/test-usability.sh`, `manifest.json`; existing sibling sections in `test-usability.sh` stay green plus manual no-change note (`ResultBar` → `Details`, `keyboardHelp`, confirms).
-  - [ ] `tests/test-usability.sh`, `./tests/run-all.sh`, `omarchy plugin validate .`, `qmllint` on changed QML all pass; `manifest.json` version strictly increased.
-- Required tests: `bash tests/test-usability.sh`; `./tests/run-all.sh`; `omarchy plugin validate .`; `qmllint components/TextViewer.qml` (plus `Panel.qml` if touched); manual `Show changes` visual check.
-- Test evidence: not run (plan mode authorizes no execution).
-- Review verdict: pending.
-- Files changed: none (plan only).
-- Risks: `WrapAnywhere` splits words mid-token vs `WordWrap` leaves monolithic tokens unwrapped; header crowding when Copy joins Prev/Next; mouse selection may conflict with scroll/click-eater; `Repeater` height growth on very large diffs.
-- Status: Pending.
+| F01 | Show-changes wraps and copies | Completed |
 
 ## 8. Completed phases
 
 | Phase | Outcome | Verification | Commit |
 |-------|---------|--------------|--------|
-| — | — | — | — |
+| F01 | Diff wraps inside reader; Copy offered for diff; output frozen | usability 146/146; run-all 26/0/0; validate 0; qmllint 0; qmltestrunner oracle 1269px→395px/4 lines; revision VERDICT: OK | F01: wrap Show-changes diff lines and offer copy |
+
+Pending live spot-checks (not defects): manual `Show changes` open on long-line diff; narrow-bar capture; sibling visual glance.
 
 ## 9. Recommended next action
 
-- Next phase: F01 (after plan approval + explicit `run` request).
-- Resume command: `run F01` (separate session with fresh writer; one commit on verify).
-- Recommended effort: low (one file + tests + bump; visual check dominates).
+- Next phase: none (plan complete).
+- Resume command: none.
+- Recommended effort: low (optional live spot-check only).

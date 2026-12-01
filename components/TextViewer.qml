@@ -67,10 +67,10 @@ Rectangle {
       id: copyBtn
       anchors.right: closeBtn.left
       anchors.verticalCenter: parent.verticalCenter
-      visible: panel.viewerKind === "output" && panel.viewerText !== ""
+      visible: (panel.viewerKind === "output" || panel.viewerKind === "diff") && panel.viewerText !== ""
       text: "Copy"; bordered: false
       foreground: panel.fg; fontFamily: panel.ff; fontSize: Style.font.caption
-      tooltipText: "Copy all command output"
+      tooltipText: "Copy the full text shown here"
       onClicked: panel.copyViewerText()
     }
     Button {
@@ -111,9 +111,15 @@ Rectangle {
           font.pixelSize: Style.font.caption
           font.bold: role === "head"
           textFormat: Text.PlainText
-          // Command output can contain long paths and URLs without a natural
-          // break. Wrap it inside the reader rather than clipping its cause.
-          wrapMode: panel.viewerKind === "output" ? Text.WrapAnywhere : Text.NoWrap
+          // Diff and output lines can both be monolithic tokens without a
+          // natural break (a long hl.monitor line, a path, a URL), so both
+          // wrap anywhere inside the reader instead of painting past its
+          // edge where the clip cuts them off. WordWrap would leave such
+          // tokens on one clipped line; WrapAnywhere fits the painted text
+          // inside the delegate width, so it grows vertically and stays
+          // reachable by vertical scroll. Colours still come from lineRole
+          // per line, wrapped or not.
+          wrapMode: Text.WrapAnywhere
           color: role === "add" || role === "ok" ? panel.okColor
                : role === "del" || role === "bad" ? Commons.Color.urgent
                : role === "hunk" || role === "accent" ? Commons.Color.accent

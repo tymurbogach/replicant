@@ -35,12 +35,18 @@ check_false "Enter in the repository name does not create a repository" \
 check_true "the confirmation label fits its fixed button" \
   grep -q '"Create")' "$PANEL"
 
-section "command output stays inside its reader"
+section "reader text stays inside its reader"
 VIEWER="$ROOT/components/TextViewer.qml"
 check_true "output uses the reader width" grep -qF 'width: body.width' "$VIEWER"
 check_true "long output lines wrap instead of clipping" \
-  grep -qF 'Text.WrapAnywhere : Text.NoWrap' "$VIEWER"
+  grep -qF 'wrapMode: Text.WrapAnywhere' "$VIEWER"
+check_true "diff lines wrap inside the reader too" \
+  bash -c '! grep -q "wrapMode:.*viewerKind" "$1"' _ "$VIEWER"
+check_false "nothing in the reader disables wrapping" \
+  grep -qF 'Text.NoWrap' "$VIEWER"
 check_true "output has a copy action" grep -qF 'panel.copyViewerText()' "$VIEWER"
+check_true "the copy action is offered for diff" \
+  bash -c 'grep -A3 "id: copyBtn" "$1" | grep -qF "\"diff\""' _ "$VIEWER"
 check_true "the copy action passes the full output to wl-copy" \
   grep -qF 'root.viewerText' "$PANEL"
 
