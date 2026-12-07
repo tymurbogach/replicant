@@ -170,7 +170,7 @@ check_true "the panel names GitHub API authentication" grep -qF 'GitHub API:' <<
 check_true "SSH remains a transport choice" grep -qF 'text: root.sshReady() ? "SSH" : "SSH unavailable"' "$PANEL"
 
 section "installation exposes and preserves the bar position"
-check "new widgets default to the center section" "center" \
+check "new widgets default beside the clock" "centerEnd" \
   "$(jq -r '.barWidget.defaultSection' "$ROOT/manifest.json")"
 interactive_install='omarchy plugin add https://github.com/tymurbogach/replicant --enable'
 check_true "the README shows the interactive install" grep -qF "$interactive_install" "$ROOT/README.md"

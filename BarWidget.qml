@@ -228,13 +228,15 @@ BarWidget {
     }
   }
 
-  // Anchor for KeyboardPanel — right below the icon
+  // Anchor for KeyboardPanel. On a horizontal bar it sits right below the
+  // icon. On a vertical bar the panel opens beside the bar and centers on the
+  // anchor, so the anchor must match the icon.
   Item {
     id: panelAnchor
     x: button.x
-    y: button.y + button.height + Style.space(6)
-    width: 560
-    height: 1
+    y: root.vertical ? button.y : button.y + button.height + Style.space(6)
+    width: root.vertical ? button.width : 560
+    height: root.vertical ? button.height : 1
     opacity: 0
     visible: true
   }

@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "io.github.tymurbogach.replicant",
   "name": "Replicant",
-  "version": "0.43.3",
+  "version": "0.43.4",
   "author": "tymurbogach",
   "license": "MIT",
   "description": "The right way to manage, save and replicate your Omarchy setup across your machines \u2014 one private repo shared by a desktop and a laptop, with per-profile sync.",
@@ -20,7 +20,7 @@
     "description": "Backup, restore and live settings, done the Omarchy way",
     "category": "System",
     "allowMultiple": false,
-    "defaultSection": "center",
+    "defaultSection": "centerEnd",
     "aliases": [
       "replicant",
       "backup",
