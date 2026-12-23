@@ -70,7 +70,7 @@ Column {
     keyboardId: "restore-repo"
     title: "From your repo"
     subtitle: "Put back what your repo holds, then apply it"
-    statusText: panel.restoreDiffers > 0 ? R.plural(panel.restoreDiffers, "file") + " differ" : "matches"
+    statusText: panel.restoreDiffers > 0 ? R.plural(panel.restoreDiffers, "file") + (panel.restoreDiffers === 1 ? " differs" : " differ") : "matches"
     statusTone: panel.restoreDiffers > 0 ? "warn" : ""
 
     CardNote {
@@ -103,7 +103,7 @@ Column {
         tooltipText: panel.busy ? "Disabled: another Replicant operation is running." : "Write every area back from your repo, and run what each area needs"
         onClicked: panel.ask("restore-all", "",
           "Restore EVERYTHING from your GitHub repo onto this machine?\n\n"
-          + (panel.restoreDiffers > 0 ? R.plural(panel.restoreDiffers, "file") + " differ from your repo. Every file it overwrites is backed up as .bak.<epoch> first." : "Everything already matches your repo. This will write nothing."),
+          + (panel.restoreDiffers > 0 ? R.plural(panel.restoreDiffers, "file") + (panel.restoreDiffers === 1 ? " differs" : " differ") + " from your repo. Every file it overwrites is backed up as .bak.<epoch> first." : "Everything already matches your repo. This will write nothing."),
           "Restore")
       }
     }
@@ -118,7 +118,7 @@ Column {
         width: rt.width
         icon: modelData.icon
         title: modelData.label
-        meta: modelData.differ > 0 ? R.plural(modelData.differ, "file") + " differ"
+        meta: modelData.differ > 0 ? R.plural(modelData.differ, "file") + (modelData.differ === 1 ? " differs" : " differ")
                                    : "matches · " + R.plural(modelData.count, "file")
         metaColor: modelData.differ > 0 ? panel.warnColor : panel.dim
         Button {
@@ -156,7 +156,7 @@ Column {
     keyboardId: "restore-defaults"
     title: "Omarchy's defaults"
     subtitle: "Throw away your changes to the files Omarchy ships"
-    statusText: panel.resetDiffers > 0 ? R.plural(panel.resetDiffers, "file") + " differ" : "at default"
+    statusText: panel.resetDiffers > 0 ? R.plural(panel.resetDiffers, "file") + (panel.resetDiffers === 1 ? " differs" : " differ") : "at default"
 
     CardNote {
       panel: rt.panel

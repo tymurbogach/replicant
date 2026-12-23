@@ -159,6 +159,9 @@ core_suggest() {
       [[ "$kind" == secret ]] && risk="${risk:+$risk,}secret"
       printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$f" "$(derive_rel "$f")" "$reason" "$kind" "$size" "$risk"
     done < <({
+      # A folder that does not exist fails its find, and errexit would then
+      # drop every scan after it.
+      set +e
       find "$HOME/.config" -maxdepth 2 -type f 2>/dev/null
       find "$HOME/.config/systemd/user" -maxdepth 1 -type f 2>/dev/null
       find "$HOME/.local/bin" -maxdepth 1 -type f -executable 2>/dev/null

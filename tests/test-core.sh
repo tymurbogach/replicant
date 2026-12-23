@@ -1014,6 +1014,12 @@ ln -sf "$HOME/.config/candidate.toml" "$HOME/.config/linked.toml"
 sg=$(core_suggest)
 check_contains "a config file you wrote is proposed" "candidate.toml" "$sg"
 check "an application's own state directory is not" "0" "$(grep -c 'appstate' <<<"$sg" || true)"
+# The CLI runs under errexit, and most machines have no systemd user folder.
+printf '#!/bin/sh\necho mine\n' > "$HOME/.local/bin/my-own-script"; chmod +x "$HOME/.local/bin/my-own-script"
+check_false "with no systemd user folder" test -d "$HOME/.config/systemd/user"
+check_contains "…a script you wrote is still proposed" "my-own-script" \
+  "$(bash -c 'source "$1"; core_suggest' _ "$CORE" 2>/dev/null)"
+rm -f "$HOME/.local/bin/my-own-script"
 check "a mise shim is not"  "0" "$(grep -c '/.local/bin/gh$' <<<"$sg" || true)"
 check "a symlink is not"    "0" "$(grep -c 'linked.toml' <<<"$sg" || true)"
 check "something already tracked is not" "0" "$(grep -c 'hypr/input.lua' <<<"$sg" || true)"
