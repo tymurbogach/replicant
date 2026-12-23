@@ -157,8 +157,8 @@ why: forget refuses a file that is still on the machine
 ---
 file: bin/lib/history.sh
 suite: test-cli.sh
-from: if (( dry )); then skip "dry-run: nothing was touched. Repeat with --apply"; return 0; fi
-to: :
+from:   if (( dry )); then
+to:   if false; then
 why: recover is a dry run by default
 ---
 file: bin/lib/history.sh
@@ -211,14 +211,8 @@ why: a fresh repo carries the exact marker
 ---
 file: bin/lib/schema.sh
 suite: test-schema.sh
-from:   dups=$(_schema_top_keys "$file" | sort | uniq -d)
-to:   dups=
-why: a duplicate entry id is rejected
----
-file: bin/lib/schema.sh
-suite: test-schema.sh
-from:     '{machineId: $id, profile: $profile, clientVersion: $client}' > "$dir/$id.json"
-to:     '{machineId: $id, profile: $profile, clientVersion: $client, debug: $id}' > "$dir/$id.json"
+from: '{machineId: $id, profile: $profile, clientVersion: $client}'
+to: '{machineId: $id, profile: $profile, clientVersion: $client, debug: $id}'
 why: machine metadata holds exactly three fields
 ---
 file: bin/lib/crypto.sh
@@ -289,8 +283,8 @@ why: a secret the key cannot read resolves to locked
 ---
 file: bin/lib/registry.sh
 suite: test-state.sh
-from: {for (i = 1; i <= n; i++) print $i}
-to: {print $0}
+from:   IFS=$'\x1f' read -r -a f <<<"${1//$'\t'/$'\x1f'}"
+to:   IFS=$'\t' read -r -a f <<<"$1"
 why: a row with an empty middle field still parses to nine fields
 ---
 file: bin/lib/state.sh
@@ -301,14 +295,14 @@ why: an incoming entry asks for restore, not for save
 ---
 file: bin/lib/incoming.sh
 suite: test-state.sh
-from:       [[ "$repo" == true ]] && n_missing=$(( n_missing + 1 ))
+from:       n_missing=$(( n_missing + 1 ))
 to:       :
 why: the bar counts a saved entry gone from this machine
 ---
 file: bin/lib/status.sh
 suite: test-state.sh
-from:   (( n_unsaved > 0 || n_incoming > 0 || n_locked > 0 || n_missing > 0 )) && needs_action=true
-to:   needs_action=false
+from:       (( n_unsaved > 0 || n_incoming > 0 || n_locked > 0 || n_missing > 0 )) && needs_action=true
+to:       needs_action=false
 why: any actionable count raises needs_action
 ---
 file: bin/lib/briefcache.sh
@@ -385,8 +379,8 @@ why: key export refuses to overwrite without an explicit force
 ---
 file: bin/lib/repo.sh
 suite: test-bootstrap.sh
-from:     if [[ "$vis" == PUBLIC ]]; then
-to:     if false; then
+from:   if [[ "$vis" == PRIVATE ]]; then
+to:   if true; then
 why: create refuses an existing public remote before local mutation
 ---
 file: bin/lib/repo.sh
@@ -469,8 +463,8 @@ why: setting writes never save unrelated entries
 ---
 file: bin/replicant
 suite: test-settings-save.sh
-from:     echo "The setting is saved locally, but the push failed. Retry: replicant push" >&2
-to:     echo "The setting is saved locally, but the push failed." >&2
+from:     echo "The setting $id is saved locally, but the push failed. Retry: replicant push" >&2
+to:     echo "The setting $id is saved locally, but the push failed." >&2
 why: setting push failures print an exact retry command
 ---
 file: bin/lib/bulk.sh
@@ -575,6 +569,24 @@ from:   return "unknown state"
 to:   return "saved on GitHub"
 why: an unknown state never renders as saved
 ---
+---
+file: bin/lib/crypto.sh
+suite: test-crypto.sh
+from:   vault_index_validate "$idx" || return 1
+to:   :
+why: an index that nobody could read back never replaces a good one
+---
+file: bin/lib/crypto.sh
+suite: test-crypto.sh
+from:           then . + {path: $known[.id], source: "override"} else . end)' 2>/dev/null) && content="$full"
+to:           then . else . end)' 2>/dev/null) && content="$full"
+why: a vault damaged by an earlier release opens again
+---
+file: bin/lib/suggest.sh
+suite: test-core.sh
+from:       set +e
+to:       :
+why: a missing folder does not hide the scripts after it
 DATA
 )
 

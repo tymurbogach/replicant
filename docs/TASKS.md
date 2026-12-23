@@ -3,7 +3,29 @@
 Complete one small, verifiable phase at a time. Update this file and [ROADMAP.md](ROADMAP.md)
 together. Planning does not authorize implementation, installation, commits, or publication.
 
+## Release 0.44.0 (2026-12-23, branch `polish-0.44`)
+
+Status: implemented and verified. The merge, the push, the tag and the marketplace request wait for
+an explicit request.
+
+| Part | Result |
+| --- | --- |
+| Failed saves | A failed save names its cause and the way out. A dead journal is cleared by the next good save. |
+| First save | Every secret keeps its path. A vault that an earlier release damaged opens, and is repaired. |
+| Speed | The bar poll and the panel start far fewer processes. |
+| Panel | Counts, states and actions agree. Text from files is always plain text. Closes issue 15. |
+| Suggestions | Scripts and hooks are proposed when there is no systemd user folder. |
+| Documentation | A short README, a new [guide](guide.md), and pictures from invented machines. |
+| Tests | `run-all.sh` runs its independent parts at the same time. No mutation is stale. |
+
+After the push: wait for CI, tag `v0.44.0`, then file the **Plugin verification** issue in the
+marketplace with the exact commit. `main` must not move while that issue is open.
+
+Not done: translations, and a pinned commit for themes.
+
 ## Objective and current state
+
+This section and the rest of the file describe the plan of 2026-10-22, which is complete.
 
 Replicant saves, restores, and shares an Omarchy setup through a private Git repository.
 Its users manage their own desktop or several machines. Profiles control configuration scope,

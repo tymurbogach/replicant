@@ -34,9 +34,9 @@ blobs are global, so no per-profile copy exists to honour it.
 `config/` holds shared copies. `profiles/<profile>/config/` holds one copy
 per profile, so two machines never overwrite each other. `state/<machine>/`
 holds the per-machine inventory (packages, plugins, themes). The repo also
-carries the `.githooks/pre-commit` secret scanner,
-`.gitignore`, and `.replicant-version` (the highest version that wrote it;
-older clients copy in but never prune).
+carries the `.githooks/pre-commit` secret scanner, `.gitignore`, and
+`.replicant-version` (the highest version that wrote it; older clients copy
+in but never prune).
 
 A scope of `off` publishes the policy once. Later saves and restores skip
 the file, while Git keeps the last saved copy.
