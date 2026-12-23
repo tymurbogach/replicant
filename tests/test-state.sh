@@ -135,13 +135,13 @@ check "a file at its Omarchy default reads default" "default false false true fa
 
 section "brief cache: metadata hit, byte-accurate full"
 # The bar polls brief once a minute; full stays authoritative and never reads
-# the cache. A content change that preserves size and mtime still hits the
-# brief cache (the documented limit) while full compares bytes and sees it.
+# the cache. An edit that keeps the size and sets the mtime back still moves the
+# change time, so the brief sees it too.
 rm -f "$OMARCHY_REPLICANT_HOME/cache/state.json" 2>/dev/null || true
 core_status --json --brief --no-fetch >/dev/null 2>&1
 check "the first brief writes the cache" "true" \
   "$([[ -f "$OMARCHY_REPLICANT_HOME/cache/state.json" ]] && echo true || echo false)"
-check "the cache declares version 2" "2" \
+check "the cache declares version 3" "3" \
   "$(jq -r .version "$OMARCHY_REPLICANT_HOME/cache/state.json" 2>/dev/null)"
 brief_u1=$(core_status --json --brief --no-fetch 2>/dev/null | jq -r .unsaved)
 brief_u2=$(core_status --json --brief --no-fetch 2>/dev/null | jq -r .unsaved)
@@ -154,7 +154,7 @@ core_status --json --brief --no-fetch >/dev/null 2>&1
 oldmt=$(stat -c %Y "$HOME/.config/hypr/input.lua")
 printf 'default inpuX\n' > "$HOME/.config/hypr/input.lua"
 touch -d "@$oldmt" "$HOME/.config/hypr/input.lua"
-check "brief hits stale on a timestamp-preserving edit" "0" \
+check "brief detects a timestamp-preserving edit" "1" \
   "$(core_status --json --brief --no-fetch 2>/dev/null | jq -r .unsaved)"
 check "full still detects the timestamp-preserving edit" "1" \
   "$(core_status --json --no-fetch 2>/dev/null | jq -r .unsaved)"
@@ -166,6 +166,16 @@ printf 'default input\n' > "$HOME/.config/hypr/input.lua"
 touch "$HOME/.config/hypr/input.lua"
 check "a mtime change misses again" "0" \
   "$(core_status --json --brief --no-fetch 2>/dev/null | jq -r .unsaved)"
+touch "$HOME/.config/hypr/input.lua"
+rm -f "$OMARCHY_REPLICANT_HOME/cache/state.json"
+briefcache_write "$(( EPOCHSECONDS - 5 )).0" 0 0 0 0 false
+check "a file that changed while it was counted is not cached" "false" \
+  "$([[ -f "$OMARCHY_REPLICANT_HOME/cache/state.json" ]] && echo true || echo false)"
+core_status --json --brief --no-fetch >/dev/null 2>&1
+check "a hit never builds the registry" "0" \
+  "$(registry_build() { echo built; }; briefcache_read | grep -c built || true)"
+check "…and still answers" "true" \
+  "$(registry_build() { return 1; }; briefcache_read >/dev/null && echo true || echo false)"
 check "the cache holds no secret plaintext" "" \
   "$(grep -o 'state-fixture-alpha' "$OMARCHY_REPLICANT_HOME/cache/state.json" 2>/dev/null || true)"
 check "…and no secret variable assignment either" "" \
@@ -173,7 +183,7 @@ check "…and no secret variable assignment either" "" \
 printf 'oops' > "$OMARCHY_REPLICANT_HOME/cache/state.json"
 check "a corrupt cache falls back to a correct brief" "0" \
   "$(core_status --json --brief --no-fetch 2>/dev/null | jq -r .unsaved)"
-check "…and heals the cache file" "2" \
+check "…and heals the cache file" "3" \
   "$(jq -r .version "$OMARCHY_REPLICANT_HOME/cache/state.json" 2>/dev/null)"
 core_backup >/dev/null 2>&1
 check "a save invalidates the cache" "false" \
@@ -183,6 +193,17 @@ record_incoming hypr/input.lua
 check "an incoming record invalidates the cache" "false" \
   "$([[ -f "$OMARCHY_REPLICANT_HOME/cache/state.json" ]] && echo true || echo false)"
 record_incoming
+
+section "git answers once for every row"
+mkdir -p "$TMP/countbin"
+printf '#!/bin/sh\necho "$*" >> "%s"\nexec %s "$@"\n' "$TMP/git-calls" "$(command -v git)" > "$TMP/countbin/git"
+chmod +x "$TMP/countbin/git"
+: > "$TMP/git-calls"
+( PATH="$TMP/countbin:$PATH"; build_entries_json >/dev/null 2>&1 )
+check "the full rows read git status once" "1" "$(grep -c 'status --porcelain' "$TMP/git-calls")"
+: > "$TMP/git-calls"
+( PATH="$TMP/countbin:$PATH"; count_changes >/dev/null 2>&1 )
+check "the brief counts read git status once" "1" "$(grep -c 'status --porcelain' "$TMP/git-calls")"
 
 section "the repo records itself in the single format"
 # Later sections assert override behavior on the clean repo.

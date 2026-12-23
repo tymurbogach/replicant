@@ -18,12 +18,16 @@
 
 declare -g -a REGISTRY=()
 
-# row_split <row> <n>: the first n tab fields, one per line. This is awk and
-# not read on purpose: tab is IFS whitespace, so IFS=$'\t' read treats a run
-# of tabs as one delimiter and an empty middle field shifts every field after
-# it. A config row carries an empty blob, which is exactly that case.
+# row_split <row> <n>: the first n tab fields, one per line. Tabs become \x1f
+# first: tab is IFS whitespace, so IFS=$'\t' read treats a run of tabs as one
+# delimiter and an empty middle field shifts every field after it. A config
+# row carries an empty blob, which is exactly that case. No process is started:
+# every row of every status is split here.
 row_split() {
-  awk -F'\t' -v n="$2" '{for (i = 1; i <= n; i++) print $i}' <<<"$1"
+  local -a f=()
+  local i
+  IFS=$'\x1f' read -r -a f <<<"${1//$'\t'/$'\x1f'}"
+  for (( i = 0; i < $2; i++ )); do printf '%s\n' "${f[i]:-}"; done
 }
 
 # registry_build: fill REGISTRY from every source. Precedence when two sources

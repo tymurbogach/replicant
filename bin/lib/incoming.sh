@@ -78,8 +78,11 @@ count_changes() {
   local n_unsaved=0 n_incoming=0 n_locked=0 n_missing=0
   local regrow live same member locked scope repo source gitdirty k v
   local -a rf=()
-  # Built once in this shell, so the loops below need no fork for each row.
+  # Both filled once in this shell: a row is evaluated in a subshell, and what
+  # it caches there dies with it.
   registry_build
+  invalidate_git_cache
+  load_git_cache
   # Content only, like entry_differs always was: the git half (copied in, not
   # committed) already reaches the bar as `dirty` in the brief payload, and
   # adding it here would count one file twice.

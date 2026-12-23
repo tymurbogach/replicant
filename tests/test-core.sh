@@ -906,7 +906,7 @@ check_false "install-plugin refuses a mutable remote without a selected revision
 check_true "install-plugin succeeds for a selected revision" \
   env PATH="$TMP/fakebin:$PATH" bash -c "source '$CORE' >/dev/null 2>&1; core_install_plugin demo.widget $plugin_revision"
 check_contains "…and calls omarchy plugin add from a staged checkout" \
-  "plugin add /tmp/replicant-plugin." "$(cat "$FAKE_LOG")"
+  "plugin add ${TMPDIR:-/tmp}/replicant-plugin." "$(cat "$FAKE_LOG")"
 check "…and applies the selected revision" "$plugin_revision" "$(tail -n1 "$FAKE_LOG")"
 check_false "install-plugin refuses an id that is not pending" \
   env PATH="$TMP/fakebin:$PATH" bash -c "source '$CORE' >/dev/null 2>&1; core_install_plugin not-a-plugin $plugin_revision"

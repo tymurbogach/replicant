@@ -49,6 +49,15 @@ printf 'code\n' > "$TMP/.local/state/omarchy/defaults/editor"
 mkdir -p "$TMP/fakebin"
 cat > "$TMP/fakebin/hyprctl" <<'EOF'
 #!/bin/bash
+[[ -n "${HYPRCTL_CALLS:-}" ]] && echo "$1" >> "$HYPRCTL_CALLS"
+if [[ "$1" == --batch ]]; then
+  [[ -f "${HYPRCTL_OPTIONS:-}" ]] || exit 1
+  tr ';' '\n' <<<"$2" | sed 's/^ *j.getoption *//; s/ *$//' | while read -r o; do
+    awk -F'\t' -v o="$o" '$1 == o { print $2; found = 1 } END { if (!found) print "no such option" }' "$HYPRCTL_OPTIONS"
+    printf '\n\n'
+  done
+  exit 0
+fi
 if [[ "$1" == getoption ]]; then
   [[ -f "${HYPRCTL_OPTIONS:-}" ]] || exit 1
   awk -F'\t' -v o="$2" '$1 == o { print $2; found = 1 } END { exit !found }' "$HYPRCTL_OPTIONS"

@@ -274,7 +274,7 @@ default_for_src() {
   local src="$1" base rel
   local omarchy_path="${OMARCHY_PATH:-/usr/share/omarchy}"
   if [[ "$src" == "$HOME/.config/"* ]]; then
-    rel="${src#$HOME/.config/}"
+    rel="${src#"$HOME"/.config/}"
     for base in "$omarchy_path/config" "$omarchy_path/default"; do
       [[ -f "$base/$rel" ]] && { printf '%s\n' "$base/$rel"; return 0; }
     done
@@ -302,7 +302,7 @@ is_default_file() {
 config_rel_for_src() {
   local src="$1"
   [[ "$src" == "$HOME/.config/"* ]] || return 1
-  printf '%s\n' "${src#$HOME/.config/}"
+  printf '%s\n' "${src#"$HOME"/.config/}"
 }
 
 # ── where a setting's value came from, and what to put back ─────────────────

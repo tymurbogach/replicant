@@ -144,7 +144,10 @@ build_secrets_json() {
 # build_entries_json: the version 3 wire contract for every tracked row.
 # Secret paths stay private while the vault is locked.
 build_entries_json() {
+  # Filled here and not on first use: every row is evaluated in a subshell,
+  # and a cache filled in a subshell dies with it.
   invalidate_git_cache
+  load_git_cache
   registry_build
   local row ev id kind source category scope live repo locked exists saved is_default
   local dirty unpushed incoming sync_state is_dir nfiles size label mapped_source
@@ -394,7 +397,7 @@ core_status() {
   # Full JSON derives its numbers from the entries payload below instead of
   # counting twice: one byte evaluation per row, and the header can never
   # disagree with the badges. Brief and text have no rows, so they count here.
-  local cached_na=false
+  local cached_na=false began="${EPOCHREALTIME/,/.}"
   if (( ! json )) || (( brief )); then
     if (( brief )) && read -r n_unsaved n_incoming n_locked n_missing cached_na < <(briefcache_read 2>/dev/null); then
       n_locked=${n_locked:-0}
@@ -407,7 +410,7 @@ core_status() {
       # One flag for "anything asks for an action", so the bar and the panel test
       # one boolean instead of reimplementing the priority each.
       (( n_unsaved > 0 || n_incoming > 0 || n_locked > 0 || n_missing > 0 )) && needs_action=true
-      (( brief )) && briefcache_write "$n_unsaved" "$n_incoming" "$n_locked" "$n_missing" "$needs_action" 2>/dev/null || true
+      (( brief )) && briefcache_write "$began" "$n_unsaved" "$n_incoming" "$n_locked" "$n_missing" "$needs_action" 2>/dev/null || true
     fi
   fi
   local pending_groups=""

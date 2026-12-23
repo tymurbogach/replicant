@@ -313,8 +313,8 @@ why: any actionable count raises needs_action
 ---
 file: bin/lib/briefcache.sh
 suite: test-state.sh
-from:     [[ "$live_sig" == "$clive" ]] || return 1
-to:     :
+from:   [[ "$(briefcache_fingerprint "${c[@]:2}")" == "${c[0]}" ]] || return 1
+to:   :
 why: a live-file change drops the brief cache
 ---
 file: bin/lib/incoming.sh
@@ -325,7 +325,7 @@ why: an incoming record drops the brief cache
 ---
 file: bin/lib/status.sh
 suite: test-state.sh
-from:     (( brief )) && briefcache_write "$n_unsaved" "$n_incoming" "$n_locked" "$n_missing" "$needs_action" 2>/dev/null || true
+from:     (( brief )) && briefcache_write "$began" "$n_unsaved" "$n_incoming" "$n_locked" "$n_missing" "$needs_action" 2>/dev/null || true
 to:     :
 why: a brief miss stores its counts for the next poll
 ---

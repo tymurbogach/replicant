@@ -440,7 +440,11 @@ lua_all_routes() {
 # lua_literal_value <literal> — turn the supported Lua scalar literals into
 # the value used by the settings registry. The writer keeps the literal above;
 # this boundary prevents an enum such as "us" becoming the Lua variable `us`.
-lua_literal_value() {
+lua_literal_value() { local LUA_VALUE; lua_literal_into "$1"; printf '%s\n' "$LUA_VALUE"; }
+
+# lua_literal_into <literal>: the same answer in LUA_VALUE, with no subshell.
+# A map of a whole file asks once per key.
+lua_literal_into() {
   local literal="$1"
   if [[ "$literal" =~ ^\"([^\"\\]|\\.)*\"$ ]]; then
     literal="${literal:1:${#literal}-2}"
@@ -451,7 +455,7 @@ lua_literal_value() {
     literal="${literal//\\\'/\'}"
     literal="${literal//\\\\/\\}"
   fi
-  printf '%s\n' "$literal"
+  LUA_VALUE="$literal"
 }
 
 # lua_block_check <file>: 0 block present and well-formed, 2 no block,
@@ -517,7 +521,7 @@ lua_value_in_routes() {
 # block override them. A duplicate manual route remains unavailable. A managed
 # block must contain only one supported literal per route.
 lua_settings_map() {
-  local file="$1" rc=0 tmpdir outside block k v type
+  local file="$1" rc=0 tmpdir outside block k v type LUA_VALUE
   [[ -f "$file" ]] || return 1
   lua_block_check "$file"; rc=$?
   (( rc == 1 )) && return 1
@@ -543,11 +547,13 @@ lua_settings_map() {
   for k in "${!outside_count[@]}"; do
     [[ "${outside_count[$k]}" == 1 ]] || continue
     [[ -z "${block_count[$k]:-}" ]] || continue
-    printf '%s\t%s\n' "$k" "$(lua_literal_value "${outside_value[$k]}")"
+    lua_literal_into "${outside_value[$k]}"
+    printf '%s\t%s\n' "$k" "$LUA_VALUE"
   done
   for k in "${!block_count[@]}"; do
     [[ "${block_count[$k]}" == 1 ]] || { rm -rf "$tmpdir"; return 1; }
-    printf '%s\t%s\n' "$k" "$(lua_literal_value "${block_value[$k]}")"
+    lua_literal_into "${block_value[$k]}"
+    printf '%s\t%s\n' "$k" "$LUA_VALUE"
   done
   rm -rf "$tmpdir"
 }
@@ -821,42 +827,52 @@ lua_render_look_block() {
   printf '})\n'
 }
 
-# hypr_in_force <option> — the value Hyprland is using now, as the file would
-# spell it ("40", "true", "es"). Fails when there is no Hyprland to ask, when
-# the option is unset ([[EMPTY]]/[[AUTO]] placeholders), or for mixed per-side
-# css gaps which are not a single int.
+# HYPR_VALUES_JQ: "option<TAB>value" for each option that has one plain value,
+# the way the file would spell it. A placeholder ([[EMPTY]], [[AUTO]]) and a
+# css gap with different sides have none, so they print nothing.
+HYPR_VALUES_JQ='
+  fromjson? | objects | select(has("option")) | . as $o
+  | (if has("int") then (.int|tostring)
+     elif has("float") then (.float|tostring)
+     elif has("bool") then (.bool|tostring)
+     elif has("str") then (.str | select(test("^\\[\\[.*\\]\\]$") | not))
+     elif has("css") then (.css | split(" ") | map(select(. != "")) | unique | select(length == 1) | .[0])
+     else empty end)
+  | "\($o.option)\t\(.)"'
+
+# warm_hypr_values: ask Hyprland for every registry option in one call. One
+# process per option, twice per setting, was most of the time the Settings
+# tab took to load. No Hyprland leaves the map empty, and that is an answer.
+declare -gA HYPR_VALUES=()
+HYPR_VALUES_READY=0
+warm_hypr_values() {
+  local entry option value batch=""
+  local -a f=()
+  HYPR_VALUES=(); HYPR_VALUES_READY=1
+  command -v hyprctl >/dev/null 2>&1 || return 0
+  for entry in "${SETTINGS[@]}"; do
+    IFS='|' read -ra f <<<"$entry"
+    [[ "${f[4]}" == lua-* && -n "${f[3]}" ]] && batch+="j/getoption ${f[3]} ; "
+  done
+  while IFS=$'\t' read -r option value; do
+    [[ -n "$option" ]] && HYPR_VALUES["$option"]="$value"
+  done < <(timeout 2 hyprctl --batch "$batch" 2>/dev/null | jq -Rr "$HYPR_VALUES_JQ" 2>/dev/null)
+  return 0
+}
+
+# hypr_in_force <option>: the value Hyprland is using now. Fails when there is
+# no Hyprland to ask, or when the option has no plain value.
 hypr_in_force() {
-  command -v hyprctl >/dev/null 2>&1 || return 1
-  local out
-  out=$(timeout 2 hyprctl getoption "$1" -j 2>/dev/null) || return 1
-  local kind
-  kind=$(jq -r 'if has("int") then "int" elif has("float") then "float"
-    elif has("bool") then "bool" elif has("str") then "str"
-    elif has("css") then "css" else "none" end' <<<"$out" 2>/dev/null) || return 1
-  case "$kind" in
-    int|float|bool)
-      jq -er 'if has("int") then .int elif has("float") then .float
-              elif has("bool") then .bool else empty end
-              | tostring' <<<"$out" 2>/dev/null
-      ;;
-    str)
-      local s
-      s=$(jq -er '.str' <<<"$out" 2>/dev/null) || return 1
-      [[ "$s" == "[["*"]]" ]] && return 1
-      printf '%s\n' "$s"
-      ;;
-    css)
-      local css first ok=1 part
-      css=$(jq -er '.css' <<<"$out" 2>/dev/null) || return 1
-      first=""; ok=1
-      for part in $css; do
-        [[ -z "$first" ]] && first="$part"
-        [[ "$part" == "$first" ]] || { ok=0; break; }
-      done
-      (( ok )) && [[ -n "$first" ]] && printf '%s\n' "$first" || return 1
-      ;;
-    *) return 1 ;;
-  esac
+  local value
+  if (( HYPR_VALUES_READY )); then
+    value="${HYPR_VALUES[$1]:-}"
+  else
+    command -v hyprctl >/dev/null 2>&1 || return 1
+    value=$(timeout 2 hyprctl getoption "$1" -j 2>/dev/null | jq -c . 2>/dev/null | jq -Rr "$HYPR_VALUES_JQ" 2>/dev/null)
+    value="${value#*$'\t'}"
+  fi
+  [[ -n "$value" ]] || return 1
+  printf '%s\n' "$value"
 }
 
 # hypr_config_errors — return only actual configuration errors. A failed query
@@ -1343,7 +1359,7 @@ warm_setting_file_maps() {
     # warm it once here instead of reparsing it for every Lua setting.
     if [[ "$type" == lua-* && "$file" == "$HOME/.config/"* ]]; then
       om="${OMARCHY_PATH:-/usr/share/omarchy}"
-      rel="${file#$HOME/.config/}"
+      rel="${file#"$HOME"/.config/}"
       [[ -f "$om/default/$rel" ]] && load_file_map "$om/default/$rel" "$kind"
     fi
     [[ -n "$copy" ]] && load_file_map "$copy" "$kind"
@@ -1432,8 +1448,7 @@ setting_default_value() {
       # whose real values live under default/hypr/. Try that sibling too.
       if [[ "$type" == lua-* ]]; then
         local om="${OMARCHY_PATH:-/usr/share/omarchy}"
-        # shellcheck disable=SC2295  # $HOME has no glob characters here
-        local rel="${file#$HOME/.config/}"
+        local rel="${file#"$HOME"/.config/}"
         if [[ "$rel" != "$file" && -f "$om/default/$rel" ]]; then
           if cand=$(read_setting_from "$entry" "$om/default/$rel" "$path" "$type" 2>/dev/null); then
             if [[ "$type" == lua-enum ]]; then
@@ -1562,6 +1577,8 @@ build_settings_json() {
   export REPLICANT_SETTINGS_REFRESH=1
   invalidate_file_maps
   warm_setting_file_maps
+  warm_hypr_values
+  local -A has_device=()
   # One jq invocation for the whole array, not one per setting. The panel polls
   # status once a minute and refreshes after every write, and forty-odd `jq -n`
   # spawns per build were most of the time that took.
@@ -1752,8 +1769,13 @@ build_settings_json() {
     # Replicant never modifies hl.device rules; it only names the fact,
     # never the private hardware.
     if [[ -z "$lnotice" && -z "$blocked" && "$type" == lua-* && "$available" == true && -n "$file" ]]; then
+      # Most files hold no device rule, and one look per file answers for all.
+      if [[ -z "${has_device[$file]:-}" ]]; then
+        has_device[$file]=no
+        grep -q 'hl\.device' -- "$file" 2>/dev/null && has_device[$file]=yes
+      fi
       leaf=$(lua_key_of "$path")
-      if hypr_device_override "$file" "$leaf" 2>/dev/null; then
+      if [[ "${has_device[$file]}" == yes ]] && hypr_device_override "$file" "$leaf" 2>/dev/null; then
         lnotice="A per-device rule also sets this value and wins for that device."
       fi
     fi
