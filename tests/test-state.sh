@@ -194,6 +194,21 @@ check "an incoming record invalidates the cache" "false" \
   "$([[ -f "$OMARCHY_REPLICANT_HOME/cache/state.json" ]] && echo true || echo false)"
 record_incoming
 
+section "a row says whether a reset can reach it"
+# The panel counts and offers a reset from this field. It once read a field the
+# payload never sent, so the button never showed and the count was wrong.
+printf 'mine\n' >> "$HOME/.config/hypr/input.lua"
+rows=$(build_entries_json 2>/dev/null)
+check "a shipped file can be reset" "true" "$(jq -r '.[] | select(.id == "hypr/input.lua") | .can_reset' <<<"$rows")"
+check "a secret never can" "0" "$(jq '[.[] | select(.kind == "secret" and .can_reset)] | length' <<<"$rows")"
+check "the panel counts the files a reset would touch" \
+  "$(core_reset_command 0 0 2>&1 | grep -oE '[0-9]+' | head -n1)" \
+  "$(jq '[.[] | select(.can_reset and (.is_default | not))] | length' <<<"$rows")"
+printf 'default input\n' > "$HOME/.config/hypr/input.lua"
+check "a secret row carries its file mode" "$(stat -c %a "$HOME/.config/environment.d/60-secrets.conf")" \
+  "$(jq -r '.[] | select(.id == "env/60-secrets.conf") | .mode' <<<"$rows")"
+check "…and what it is" "environment" "$(jq -r '.[] | select(.id == "env/60-secrets.conf") | .what' <<<"$rows")"
+
 section "git answers once for every row"
 mkdir -p "$TMP/countbin"
 printf '#!/bin/sh\necho "$*" >> "%s"\nexec %s "$@"\n' "$TMP/git-calls" "$(command -v git)" > "$TMP/countbin/git"

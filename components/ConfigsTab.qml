@@ -34,37 +34,20 @@ Column {
     options: panel.filterOptions
     searchText: panel.fileSearch
     value: panel.stateFilter
-    legend: "● unsaved    ↓ to restore    ↑ to push    ✓ saved    ○ default    ⊘ off    · not here    ⚠ locked"
+    legend: "● unsaved    ↓ to restore    ↑ to push    ✓ saved    ○ default    ⊘ off    · not here" + (panel.nLocked > 0 ? "    ⚠ locked" : "")
     collapseTip: "Close every open area and row  (c)"
+    actionText: panel.manageMode ? "Done" : "Manage"
+    actionTip: "Select several entries  (m)"
+    onActionClicked: panel.toggleManage()
     onSearchEdited: function(t) { panel.setFileSearch(t) }
     onFilterPicked: function(v) { panel.setStateFilter(v) }
   }
 
-  Row {
+  PlainText {
     width: parent.width
-    spacing: Style.space(8)
-    Button {
-      text: panel.manageMode ? "Done" : "Manage"
-      bordered: true
-      foreground: panel.fg; accent: Commons.Color.accent; fontFamily: panel.ff
-      tooltipText: "Select several entries  (m)"
-      onClicked: panel.toggleManage()
-    }
-    Text {
-      visible: panel.manageMode
-      anchors.verticalCenter: parent.verticalCenter
-      text: "Space select · Shift range · Ctrl+A visible"
-      color: panel.dim; font.family: panel.ff; font.pixelSize: Style.font.caption
-    }
-  }
-
-  Text {
-    width: parent.width
-    text: "Counts: all " + panel.nTracked + " · changed " + panel.nChanged
-          + " · incoming " + panel.nIncoming + " · missing " + panel.nMissing
-          + " · locked " + panel.nLocked + " · large " + panel.nLarge + " · off " + panel.nOff
+    visible: panel.manageMode
+    text: "Space select · Shift range · Ctrl+A visible"
     color: panel.dim; font.family: panel.ff; font.pixelSize: Style.font.caption
-    wrapMode: Text.WordWrap
   }
 
   Row {
@@ -87,7 +70,7 @@ Column {
     }
   }
 
-  Text {
+  PlainText {
     width: parent.width
     visible: panel.categoryCards.length === 0
     text: panel.stateFilter === "changed" && panel.fileSearch === ""
@@ -96,7 +79,7 @@ Column {
     color: panel.dim; font.family: panel.ff; font.pixelSize: Style.font.caption
   }
 
-  Text {
+  PlainText {
     width: parent.width
     visible: panel.filtering && panel.categoryCards.length > 0
     text: {

@@ -7,9 +7,10 @@ import qs.Commons as Commons
 import qs.Ui
 import "../replicant.js" as R
 
-// Every machine that saves into this repo, its profile, and when it last
-// saved. With two machines this answers "did the desktop actually push?",
-// which is why the repo exists. The remote, the branch and this machine's
+// Every machine that saves into this repo, its profile, and the age of its
+// inventory: the packages, plugins and themes it recorded. A save that changes
+// only a config leaves the inventory alone, so the row says "inventory" and
+// not "saved", which the card above answers. The remote, the branch and this machine's
 // name used to be a table of their own, and nobody read it.
 Card {
   id: mc
@@ -26,7 +27,7 @@ Card {
       required property var modelData
       panel: mc.panel
       width: mc.width
-      icon: panel.icMachine
+      icon: panel.machineIcon(modelData.profile || (modelData.current ? panel.profileName : ""))
       iconColor: modelData.current ? Commons.Color.accent : panel.dim
       title: modelData.name
       titleBold: modelData.current
@@ -34,8 +35,8 @@ Card {
       detail: (modelData.profile ? modelData.profile + " profile"
                : (modelData.current ? panel.profileName + " profile (guessed)" : "no profile"))
               + "  ·  "
-              + ((modelData.last_epoch || 0) > 0 ? "saved " + R.agoText(modelData.last_epoch)
-                 : (modelData.last_save ? "saved " + modelData.last_save : "no saves yet"))
+              + ((modelData.last_epoch || 0) > 0 ? "inventory from " + R.agoText(modelData.last_epoch)
+                 : (modelData.last_save ? "inventory from " + modelData.last_save : "no inventory yet"))
       meta: modelData.current ? "this machine" : ""
       metaColor: Commons.Color.accent
     }

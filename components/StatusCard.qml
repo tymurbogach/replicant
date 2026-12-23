@@ -19,6 +19,9 @@ BorderSurface {
   // The panel this belongs to. Every value and every action comes from it.
   property var panel
   readonly property var head: panel.head
+  // Only a push is left to do. With an unsaved file, the button saves it and
+  // pushes both, so it must not say "Retry push".
+  readonly property bool pushOnly: panel.remoteState === "ahead" && panel.nDirty === 0
   readonly property color toneColor: sc.head.tone === "ok" ? panel.okColor
                                    : sc.head.tone === "warn" ? panel.warnColor
                                    : sc.head.tone === "accent" ? Commons.Color.accent : panel.dim
@@ -43,7 +46,7 @@ BorderSurface {
       width: parent.width
       height: Style.space(44)
       // In the glyph column of every card, so the title lines up with theirs.
-      Text {
+      PlainText {
         id: glyph
         anchors.left: parent.left
         anchors.verticalCenter: parent.verticalCenter
@@ -62,7 +65,7 @@ BorderSurface {
         anchors.right: parent.right
         anchors.verticalCenter: parent.verticalCenter
         spacing: Style.space(2)
-        Text {
+        PlainText {
           width: parent.width
           text: sc.head.title
           color: panel.fg
@@ -71,7 +74,7 @@ BorderSurface {
           font.bold: true
           elide: Text.ElideRight
         }
-        Text {
+        PlainText {
           width: parent.width
           visible: text !== ""
           text: sc.head.detail
@@ -108,7 +111,7 @@ BorderSurface {
         }
       }
       Button {
-        text: panel.remoteState === "remote-missing" ? "Create private repo" : (panel.remoteState === "ahead" ? "Retry push" : "Save to GitHub"); iconText: panel.icPush; bordered: true
+        text: panel.remoteState === "remote-missing" ? "Create private repo" : (sc.pushOnly ? "Retry push" : "Save to GitHub"); iconText: panel.icPush; bordered: true
         foreground: panel.nDirty > 0 || panel.nAhead > 0 ? Commons.Color.accent : panel.fg
         accent: Commons.Color.accent; fontFamily: panel.ff
         iconSpinning: panel.saving
@@ -116,8 +119,8 @@ BorderSurface {
         tooltipText: !panel.ready ? "Disabled: configure a repository first."
                     : panel.busy ? "Disabled: another Replicant operation is running."
                     : panel.remoteState === "remote-missing" ? "Create the missing private GitHub repository and publish the local commits."
-                    : panel.remoteState === "ahead" ? "Retry publishing the local commits" : "Copy this machine into the repo, commit and push  (s)"
-        onClicked: panel.remoteState === "remote-missing" ? panel.openCreateDialog() : (panel.remoteState === "ahead" && panel.nDirty === 0 ? panel.doRetryPush() : panel.doSave())
+                    : sc.pushOnly ? "Retry publishing the local commits" : "Copy this machine into the repo, commit and push  (s)"
+        onClicked: panel.remoteState === "remote-missing" ? panel.openCreateDialog() : (sc.pushOnly ? panel.doRetryPush() : panel.doSave())
       }
       Button {
         text: "Pull"; iconText: panel.icPull; bordered: true
@@ -132,7 +135,7 @@ BorderSurface {
       }
     }
 
-    Text {
+    PlainText {
       text: panel.remoteStateText
       color: panel.stateColor(panel.remoteState === "local-only" ? "off" : panel.remoteState === "synced" ? "saved" : "incoming")
       font.family: panel.ff; font.pixelSize: Style.font.caption

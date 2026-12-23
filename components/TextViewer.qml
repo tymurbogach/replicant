@@ -35,7 +35,7 @@ Rectangle {
     anchors.left: parent.left
     anchors.right: parent.right
     height: Style.space(36)
-    Text {
+    PlainText {
       anchors.left: parent.left
       anchors.right: nav.left
       anchors.rightMargin: Style.space(8)
@@ -102,7 +102,7 @@ Rectangle {
       width: scroll.width
       Repeater {
         model: panel.viewerText.split("\n")
-        delegate: Text {
+        delegate: PlainText {
           required property string modelData
           readonly property string role: R.lineRole(modelData, panel.viewerKind)
           text: modelData === "" ? " " : modelData
@@ -110,7 +110,6 @@ Rectangle {
           font.family: panel.mono
           font.pixelSize: Style.font.caption
           font.bold: role === "head"
-          textFormat: Text.PlainText
           // Diff and output lines can both be monolithic tokens without a
           // natural break (a long hl.monitor line, a path, a URL), so both
           // wrap anywhere inside the reader instead of painting past its

@@ -81,7 +81,7 @@ Item {
       anchors.rightMargin: Style.spacing.rowPaddingX
       spacing: Style.space(10)
 
-      Text {
+      PlainText {
         visible: panel.manageMode
         anchors.verticalCenter: parent.verticalCenter
         width: Style.space(20)
@@ -91,7 +91,7 @@ Item {
         horizontalAlignment: Text.AlignHCenter
       }
 
-      Text {
+      PlainText {
         anchors.verticalCenter: parent.verticalCenter
         width: Style.space(20)
         text: R.stateGlyph(frow.syncState)
@@ -103,9 +103,10 @@ Item {
       Column {
         anchors.verticalCenter: parent.verticalCenter
         width: parent.width - Style.space(20) - chevronSlot.width - parent.spacing * 2
+               - (panel.manageMode ? Style.space(20) + parent.spacing : 0)
                - (primary.visible ? primary.width + parent.spacing : 0)
         spacing: Style.spacing.xs
-        Text {
+        PlainText {
           width: parent.width
           text: frow.config.label
           color: frow.missing || frow.syncState === "off" ? panel.dim : panel.fg
@@ -119,21 +120,21 @@ Item {
           width: parent.width
           visible: stateWords.visible || profileTag.visible || detailText.text !== ""
           spacing: Style.space(6)
-          Text {
+          PlainText {
             id: stateWords
             visible: frow.needsWords
             text: R.stateWord(frow.syncState)
             color: panel.stateColor(frow.syncState)
             font.family: panel.ff; font.pixelSize: Style.font.caption
           }
-          Text {
+          PlainText {
             id: profileTag
             visible: frow.scope === "profile"
             text: panel.profileName + " profile"
             color: Commons.Color.accent
             font.family: panel.ff; font.pixelSize: Style.font.caption
           }
-          Text {
+          PlainText {
             id: detailText
             width: parent.width - (stateWords.visible ? stateWords.width + parent.spacing : 0)
                                 - (profileTag.visible ? profileTag.width + parent.spacing : 0)
@@ -143,10 +144,10 @@ Item {
                 ? (frow.config.nfiles + " files"
                    + (panel.whereText(frow.config) !== "" ? "  ·  " + panel.whereText(frow.config) : ""))
               : frow.isSecret
-                ? (frow.config.kind + "  ·  mode " + (frow.config.mode || "?")
+                ? (frow.config.what + (frow.config.mode !== "" ? "  ·  mode " + frow.config.mode : "")
                    + (frow.config.var_count > 0 ? "  ·  " + frow.config.var_count + " variables" : ""))
                 : panel.whereText(frow.config)
-            color: frow.isSecret && frow.config.kind === "private key" && frow.config.mode !== "600" ? Commons.Color.urgent : panel.dim
+            color: frow.isSecret && frow.config.what === "private key" && !frow.missing && frow.config.mode !== "600" ? Commons.Color.urgent : panel.dim
             font.family: panel.ff; font.pixelSize: Style.font.caption
             elide: Text.ElideRight
           }
@@ -182,7 +183,7 @@ Item {
           height: Style.space(22)
           color: Style.normalBorderFor(panel.fg, Commons.Color.accent)
         }
-        Text {
+        PlainText {
           id: chevron
           anchors.centerIn: parent
           text: frow.expanded ? panel.icDown : panel.icRight

@@ -26,6 +26,8 @@ Item {
   property string countText: ""
   // A card that is always open has no chevron and no click.
   property bool collapsible: true
+  // A Row drops an empty column and its spacing, and the chevron would move in.
+  readonly property bool hasStatus: ch.countText !== "" || ch.statusText !== ""
   property bool expanded: false
   signal toggled()
   Accessible.role: Accessible.Button
@@ -56,7 +58,7 @@ Item {
     anchors.rightMargin: Style.spacing.rowPaddingX
     spacing: Style.space(10)
 
-    Text {
+    PlainText {
       anchors.verticalCenter: parent.verticalCenter
       width: Style.space(20)
       horizontalAlignment: Text.AlignHCenter
@@ -66,16 +68,17 @@ Item {
     }
     Column {
       anchors.verticalCenter: parent.verticalCenter
-      width: parent.width - Style.space(20) - statusCol.width - parent.spacing * 2
+      width: parent.width - Style.space(20) - parent.spacing
+             - (ch.hasStatus ? statusCol.width + parent.spacing : 0)
              - (ch.collapsible ? Style.space(14) + parent.spacing : 0)
       spacing: Style.spacing.xs
-      Text {
+      PlainText {
         width: parent.width
         text: ch.title
         color: panel.fg; font.family: panel.ff; font.pixelSize: Style.font.subtitle; font.bold: true
         elide: Text.ElideRight
       }
-      Text {
+      PlainText {
         width: parent.width
         visible: ch.subtitle !== ""
         text: ch.subtitle
@@ -88,14 +91,14 @@ Item {
       anchors.verticalCenter: parent.verticalCenter
       width: Style.space(96)
       spacing: Style.spacing.xs
-      Text {
+      PlainText {
         width: parent.width
         visible: ch.countText !== ""
         horizontalAlignment: Text.AlignRight
         text: ch.countText
         color: panel.fg; font.family: panel.ff; font.pixelSize: Style.font.subtitle
       }
-      Text {
+      PlainText {
         width: parent.width
         visible: ch.statusText !== ""
         horizontalAlignment: Text.AlignRight
@@ -106,7 +109,7 @@ Item {
       }
     }
     // On the right edge, where a file row and a save have theirs.
-    Text {
+    PlainText {
       anchors.verticalCenter: parent.verticalCenter
       visible: ch.collapsible
       width: Style.space(14)

@@ -245,7 +245,8 @@ function repoPathLabel(p) {
 function repoCopyText(row, scope, profile) {
   var r = row || {}
   if (!r.id) return ""
-  if (r.secret) return "secrets/" + r.id
+  // The vault names no secret: its blob has a random name on purpose.
+  if (r.secret) return "encrypted, in vault/"
   if (scope === "profile") {
     var who = String(profile || "").trim()
     if (who === "") return "config/" + r.id
@@ -549,12 +550,13 @@ function entryRows(repoState) {
     var secret = e.kind === "secret"
     out.push({
       id: e.id, label: e.label || e.id, src: e.src || "", category: e.category || "other",
-      sync_state: e.sync_state, exists: e.exists === true, has_default: false,
+      sync_state: e.sync_state, exists: e.exists === true, can_reset: e.can_reset === true,
       saved: e.saved === true, is_default: e.is_default === true,
       synced: e.scope !== "off", scope: e.scope || "shared", source: e.source || "override",
       is_dir: e.kind === "dir", nfiles: e.nfiles || 0,
       size: Number(e.size || 0),
-      secret: secret, kind: secret ? "secret" : "", mode: "", vars: [], var_count: 0,
+      secret: secret, what: secret ? String(e.what || "secret") : "",
+      mode: String(e.mode || ""), var_count: Number(e.var_count || 0),
       locked: e.locked === true, incoming: e.incoming === true, unpushed: e.unpushed === true
     })
   }

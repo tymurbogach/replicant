@@ -26,7 +26,7 @@ Item {
   readonly property bool isUser: fd.row.source === "user"
   readonly property bool canRestore: fd.row.saved === true && fd.syncState !== "off" && !fd.isLocked
                                      && (fd.syncState === "unsaved" || fd.isIncoming || fd.missing)
-  readonly property bool canReset: !fd.missing && fd.row.has_default === true
+  readonly property bool canReset: !fd.missing && fd.row.can_reset === true
                                    && fd.syncState !== "default" && fd.row.is_dir !== true
 
   implicitHeight: col.implicitHeight
@@ -52,7 +52,7 @@ Item {
 
     // A file deleted from this machine asks one question: bring it back, or
     // stop saving it. The two buttons below are the two answers.
-    Text {
+    PlainText {
       width: parent.width
       visible: fd.missing
       text: fd.row.saved === true
@@ -68,7 +68,7 @@ Item {
     Item {
       width: parent.width
       height: Style.space(32)
-      Text {
+      PlainText {
         id: syncLabel
         anchors.left: parent.left
         anchors.verticalCenter: parent.verticalCenter
@@ -91,12 +91,12 @@ Item {
           ? [ { value: "shared", label: "Shared", icon: panel.icShared, tooltip: panel.scopeHint("shared") },
               { value: "off", label: "Off", icon: panel.icOff, tooltip: panel.scopeHint("off") } ]
           : [ { value: "shared", label: "Shared", icon: panel.icShared, tooltip: panel.scopeHint("shared") },
-              { value: "profile", label: panel.profileName, icon: panel.icProfile, tooltip: panel.scopeHint("profile") },
+              { value: "profile", label: panel.profileName, icon: panel.machineIcon(panel.profileName), tooltip: panel.scopeHint("profile") },
               { value: "off", label: "Off", icon: panel.icOff, tooltip: panel.scopeHint("off") } ]
         onChanged: function(v) { if (v !== fd.scope) panel.setScope(fd.row.id, v) }
       }
     }
-    Text {
+    PlainText {
       width: parent.width
       text: panel.scopeHint(fd.scope)
       color: panel.dim; font.family: panel.ff; font.pixelSize: Style.font.caption

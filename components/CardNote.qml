@@ -18,7 +18,7 @@ Item {
   width: parent ? parent.width : 0
   implicitHeight: label.implicitHeight + Style.space(8)
 
-  Text {
+  PlainText {
     id: glyph
     x: Style.spacing.rowPaddingX
     y: Style.space(4)
@@ -28,7 +28,7 @@ Item {
     text: note.icon
     color: panel.dim; font.family: panel.ff; font.pixelSize: Style.font.caption
   }
-  Text {
+  PlainText {
     id: label
     x: glyph.x + glyph.width + (note.icon !== "" ? Style.space(10) : 0)
     y: Style.space(4)

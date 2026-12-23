@@ -30,7 +30,7 @@ Card {
   expanded: panel.isOpen("__suggest")
   onToggled: panel.toggleCard("__suggest")
 
-    Item {
+  Item {
     width: parent.width
     height: Style.space(54)
     ButtonGroup {
@@ -136,17 +136,6 @@ Card {
       tooltipText: "Track it as a secret: stored at mode 600, and its contents are never shown"
       onClicked: if (panel.trackTyped(pathField.text, true)) pathField.text = ""
     }
-    Text {
-      anchors.left: parent.left
-      anchors.leftMargin: Style.spacing.rowPaddingX
-      anchors.bottom: parent.bottom
-      text: panel.busy ? "Another Replicant operation is running."
-                       : pathField.text.trim() === "" ? "Enter a path before you track it." : ""
-      visible: text !== ""
-      color: panel.dim
-      font.family: panel.ff
-      font.pixelSize: Style.font.caption
-    }
   }
 
   // Where the picker is, and the way up.
@@ -174,7 +163,7 @@ Card {
       tooltipText: "Your home folder"
       onClicked: panel.browseTo(panel.repoState.home || "~")
     }
-    Text {
+    PlainText {
       anchors.left: homeBtn.right
       anchors.leftMargin: Style.space(6)
       anchors.right: parent.right

@@ -206,7 +206,7 @@ SETTING_GROUPS=(
   "Appearance|󰏘|Theme, bar and how large everything is drawn"
   "Keyboard|󰌌|Key repeat, delay, layout and num lock"
   "Mouse & pointer|󰍽|Sensitivity, acceleration, wheel and handedness"
-  "Touchpad|󰎶|Scrolling, tapping, dragging and clicks"
+  "Touchpad|󰟸|Scrolling, tapping, dragging and clicks"
   "Windows|󰖯|Corners, gaps, borders, layout and effects"
   "Lid & sleep|󰌢|What closing the lid does — shown on laptops only"
   "Defaults|󰒓|Which program Omarchy reaches for"

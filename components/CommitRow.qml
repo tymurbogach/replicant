@@ -54,13 +54,13 @@ Item {
       anchors.rightMargin: Style.spacing.rowPaddingX
       anchors.verticalCenter: parent.verticalCenter
       spacing: Style.space(8)
-      Text {
+      PlainText {
         anchors.verticalCenter: parent.verticalCenter
         width: Style.space(96)
         text: cr.commit.date || ""
         color: panel.dim; font.family: panel.mono; font.pixelSize: Style.font.caption
       }
-      Text {
+      PlainText {
         anchors.verticalCenter: parent.verticalCenter
         width: parent.width - Style.space(96) - countText.width - Style.space(14) - parent.spacing * 3
         // A run of identical saves is collapsed by core_log. The count says
@@ -69,13 +69,13 @@ Item {
         color: panel.fg; font.family: panel.ff; font.pixelSize: Style.font.caption
         elide: Text.ElideRight
       }
-      Text {
+      PlainText {
         id: countText
         anchors.verticalCenter: parent.verticalCenter
         text: cr.expandable ? R.plural(cr.nfiles, "file") : ""
         color: panel.dim; font.family: panel.ff; font.pixelSize: Style.font.caption
       }
-      Text {
+      PlainText {
         anchors.verticalCenter: parent.verticalCenter
         width: Style.space(14)
         horizontalAlignment: Text.AlignHCenter
@@ -101,7 +101,7 @@ Item {
         readonly property var lab: R.repoPathLabel(fileLine.modelData.path)
         width: filesCol.width
         implicitHeight: Style.space(18)
-        Text {
+        PlainText {
           id: statusLetter
           anchors.left: parent.left
           anchors.verticalCenter: parent.verticalCenter
@@ -111,7 +111,7 @@ Item {
                : fileLine.modelData.status === "D" ? Commons.Color.urgent : Commons.Color.accent
           font.family: panel.mono; font.pixelSize: Style.font.caption; font.bold: true
         }
-        Text {
+        PlainText {
           anchors.left: statusLetter.right
           anchors.right: parent.right
           anchors.verticalCenter: parent.verticalCenter
@@ -121,7 +121,7 @@ Item {
         }
       }
     }
-    Text {
+    PlainText {
       visible: cr.nfiles > cr.files.length
       text: "+" + (cr.nfiles - cr.files.length) + " more"
       color: panel.dim; font.family: panel.ff; font.pixelSize: Style.font.caption

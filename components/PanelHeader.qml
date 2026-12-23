@@ -16,7 +16,7 @@ Item {
   property var panel
   implicitHeight: Style.space(56)
 
-  Text {
+  PlainText {
     id: logo
     anchors.left: parent.left
     anchors.verticalCenter: parent.verticalCenter
@@ -36,7 +36,7 @@ Item {
 
     Row {
       spacing: Style.space(8)
-      Text {
+      PlainText {
         text: "Replicant"
         color: panel.fg
         font.family: panel.ff
@@ -64,7 +64,7 @@ Item {
         onClicked: panel.checkUpdates(true)
       }
     }
-    Text {
+    PlainText {
       width: parent.width
       text: panel.metaText.toUpperCase()
       color: panel.dim

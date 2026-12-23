@@ -26,7 +26,7 @@ Item {
     anchors.right: parent.right
     anchors.bottom: parent.bottom
 
-    Text {
+    PlainText {
       id: icon
       anchors.left: parent.left
       anchors.verticalCenter: parent.verticalCenter
@@ -35,14 +35,17 @@ Item {
       color: rb.running ? Commons.Color.accent : panel.lastCancelled || panel.lastWarn ? panel.warnColor : panel.lastOk ? panel.okColor : Commons.Color.urgent
       font.family: panel.ff; font.pixelSize: Style.font.body
       horizontalAlignment: Text.AlignHCenter
-      rotation: 0
-      RotationAnimation on rotation {
-        from: 0; to: 360; duration: 900
+      RotationAnimation {
+        target: icon
+        property: "rotation"
+        from: 0; to: 360; duration: Style.duration(900)
         loops: Animation.Infinite
-        running: rb.running
+        running: rb.running && !Style.reduceMotion
+        // It stops wherever the turn was, and the tick would stay crooked.
+        onStopped: icon.rotation = 0
       }
     }
-    Text {
+    PlainText {
       anchors.left: icon.right
       anchors.leftMargin: Style.space(8)
       anchors.right: buttons.left

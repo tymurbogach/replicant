@@ -113,7 +113,7 @@ Item {
     anchors.rightMargin: Style.spacing.rowPaddingX
     spacing: Style.space(10)
 
-    Text {
+    PlainText {
       anchors.verticalCenter: parent.verticalCenter
       width: Style.space(20)
       text: srow.setting.available !== true ? "·" : srow.customised ? "●" : "○"
@@ -126,14 +126,14 @@ Item {
       width: parent.width - Style.space(20) - controlSlot.width - revertSlot.width - parent.spacing * 3
       anchors.verticalCenter: parent.verticalCenter
       spacing: Style.spacing.xs
-      Text {
+      PlainText {
         width: parent.width
         text: srow.setting.label
         color: panel.fg; font.family: panel.ff; font.pixelSize: Style.font.subtitle
         font.bold: srow.customised
         elide: Text.ElideRight
       }
-      Text {
+      PlainText {
         width: parent.width
         text: srow.subtitleText
         color: panel.dim; font.family: panel.ff; font.pixelSize: Style.font.caption
@@ -146,7 +146,7 @@ Item {
       // is always on; a row that says nothing is a row that is fine.
       // Amber, never red: a scope-off file applies locally and simply is not
       // saved, which is policy rather than failure.
-      Text {
+      PlainText {
         width: parent.width
         visible: srow.noticeText !== ""
         text: srow.noticeText
@@ -157,7 +157,7 @@ Item {
       }
       // The owner in Configs. Dim, not accented: every row has one, and
       // forty-odd accent lines would bury the one dot that means customised.
-      Text {
+      PlainText {
         width: parent.width
         visible: srow.ownerEntry !== ""
         text: "→ in Configs: " + srow.ownerEntry
@@ -207,7 +207,7 @@ Item {
             panel.queueSetting(srow.setting.id, Math.round(v * scale))
           }
         }
-        Text {
+        PlainText {
           anchors.verticalCenter: parent.verticalCenter
           width: Style.space(26)
           text: srow.setting.display_unit || ""
@@ -253,7 +253,7 @@ Item {
           ToolTip.visible: hovered && !enabled
           ToolTip.text: srow.unavailableReason
         }
-        Text {
+        PlainText {
           anchors.verticalCenter: parent.verticalCenter
           width: Style.space(26)
           text: srow.setting.display_unit || srow.setting.unit || ""

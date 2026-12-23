@@ -18,12 +18,12 @@ Item {
     anchors.right: parent.right
     anchors.verticalCenter: parent.verticalCenter
     spacing: Style.space(10)
-    Text {
+    PlainText {
       width: Style.space(96)
       text: fact.label
       color: panel.dim; font.family: panel.ff; font.pixelSize: Style.font.caption
     }
-    Text {
+    PlainText {
       width: parent.width - Style.space(106)
       text: fact.value
       color: panel.fg; font.family: panel.ff; font.pixelSize: Style.font.caption

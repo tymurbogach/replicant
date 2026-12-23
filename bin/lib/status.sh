@@ -151,6 +151,7 @@ build_entries_json() {
   registry_build
   local row ev id kind source category scope live repo locked exists saved is_default
   local dirty unpushed incoming sync_state is_dir nfiles size label mapped_source
+  local can_reset mode what nvars
   local -a vf=() RF=()
   {
     for row in ${REGISTRY[@]+"${REGISTRY[@]}"}; do
@@ -196,10 +197,30 @@ build_entries_json() {
       [[ "$source" == auto ]] && label="${AUTO_LABEL[$id]:-$id}"
       mapped_source=user
       [[ "$source" != user ]] && mapped_source=override
-      printf '%s\x1f%s\x1f%s\x1f%s\x1f%s\x1f%s\x1f%s\x1f%s\x1f%s\x1f%s\x1f%s\x1f%s\x1f%s\x1f%s\x1f%s\x1f%s\x1f%s\x1f%s\x1f%s\x1f%s\n' \
+      # The same rule as `reset`: Omarchy ships a default for this file, and
+      # `omarchy refresh config` can reach it.
+      can_reset=false
+      [[ "$kind" == config && "$exists" == true && "$live" == "$HOME/.config/"* ]] &&
+        default_for_src "$live" >/dev/null 2>&1 && can_reset=true
+      # What a secret is, never what it holds: a word, the file mode, and how
+      # many variables an env file sets.
+      mode=""; what=""; nvars=0
+      if [[ "$kind" == secret ]]; then
+        case "$id" in
+          *.pub) what="public key" ;; ssh/*) what="private key" ;;
+          env/*) what="environment" ;; *) what="secret" ;;
+        esac
+        if [[ "$exists" == true ]]; then
+          mode=$(stat -c '%a' -- "$live" 2>/dev/null || true)
+          [[ "$id" == env/* && "$locked" != true ]] &&
+            nvars=$(grep -cE '^[[:space:]]*(export[[:space:]]+)?[A-Za-z_][A-Za-z0-9_]*=' -- "$live" 2>/dev/null || true)
+        fi
+      fi
+      printf '%s\x1f%s\x1f%s\x1f%s\x1f%s\x1f%s\x1f%s\x1f%s\x1f%s\x1f%s\x1f%s\x1f%s\x1f%s\x1f%s\x1f%s\x1f%s\x1f%s\x1f%s\x1f%s\x1f%s\x1f%s\x1f%s\x1f%s\x1f%s\n' \
         "$id" "$label" "$live" "$kind" "$mapped_source" "$category" "$scope" \
         "$exists" "$saved" "$is_default" "$dirty" "$unpushed" "$incoming" "$sync_state" \
-        "$is_dir" "$nfiles" "$size" "$locked" "$REMOTE_STATE" "$saved_known"
+        "$is_dir" "$nfiles" "$size" "$locked" "$REMOTE_STATE" "$saved_known" \
+        "$can_reset" "$mode" "$what" "$nvars"
     done
   } | jq -Rsc '
     def flag: . == "true";
@@ -213,7 +234,8 @@ build_entries_json() {
         dirty:($r[10]|flag), unpushed:($r[11]|flag), incoming:($r[12]|flag),
         sync_state:$r[13], is_dir:($r[14]|flag), nfiles:(($r[15]|tonumber?) // 0),
         size:(($r[16]|tonumber?) // 0), locked:(($r[17]|flag) or $r[13] == "locked"),
-        remote_state:$r[18]}
+        remote_state:$r[18], can_reset:($r[20]|flag)}
+      + (if $r[3] == "secret" then {mode:$r[21], what:$r[22], var_count:(($r[23]|tonumber?) // 0)} else {} end)
       | if .kind == "secret" and .locked then del(.src) else . end;
     split("\n") | map(select(length > 0 and . != "false") | row)'
 }

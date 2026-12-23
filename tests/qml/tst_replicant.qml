@@ -173,6 +173,19 @@ TestCase {
     compare(R.resultLine("", true), "")
   }
 
+  function test_rows_carry_the_reset_and_secret_facts() {
+    var rows = R.allRows({ entries: [
+      { id: "hypr/input.lua", kind: "config", exists: true, can_reset: true },
+      { id: "ssh/id_ed25519", kind: "secret", exists: true, mode: "644", what: "private key" },
+      { id: "env/x", kind: "secret", exists: true, mode: "600", what: "environment", var_count: 3 }
+    ] })
+    compare(rows[0].can_reset, true)
+    compare(rows[0].what, "")
+    compare(rows[1].what, "private key")
+    compare(rows[1].mode, "644")
+    compare(rows[2].var_count, 3)
+  }
+
   function test_backupRows_keeps_the_newest_per_id() {
     var rows = R.backupRows([
       { id: "a", path: "a.2", epoch: 2, state: "differs" },
@@ -219,7 +232,7 @@ TestCase {
   function test_repoCopyText_follows_the_scope() {
     compare(R.repoCopyText({ id: "a.conf", secret: false }, "shared", "laptop"), "config/a.conf")
     compare(R.repoCopyText({ id: "a.conf", secret: false }, "profile", "laptop"), "profiles/laptop/config/a.conf")
-    compare(R.repoCopyText({ id: "env/x", secret: true }, "shared", "laptop"), "secrets/env/x")
+    compare(R.repoCopyText({ id: "env/x", secret: true }, "shared", "laptop"), "encrypted, in vault/")
   }
 
   function test_sizeText_and_prettyPath() {

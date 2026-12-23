@@ -30,7 +30,7 @@ Item {
   // centred on it.
   implicitHeight: lr.detail !== "" ? Style.space(42) : Style.space(32)
 
-  Text {
+  PlainText {
     id: glyph
     anchors.left: parent.left
     anchors.leftMargin: Style.spacing.rowPaddingX
@@ -49,14 +49,14 @@ Item {
     anchors.rightMargin: Style.space(8)
     anchors.verticalCenter: parent.verticalCenter
     spacing: Style.spacing.xs
-    Text {
+    PlainText {
       width: parent.width
       text: lr.title
       color: lr.titleColor
       font.family: panel.ff; font.pixelSize: Style.font.subtitle; font.bold: lr.titleBold
       elide: Text.ElideMiddle
     }
-    Text {
+    PlainText {
       width: parent.width
       visible: lr.detail !== ""
       text: lr.detail
@@ -66,7 +66,7 @@ Item {
     }
   }
 
-  Text {
+  PlainText {
     id: metaText
     anchors.right: actionRow.left
     anchors.rightMargin: actionRow.width > 0 ? Style.space(8) : 0

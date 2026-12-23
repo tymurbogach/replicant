@@ -47,12 +47,12 @@ Column {
   Column {
     width: st.width
     spacing: Style.space(6)
-    Text {
+    PlainText {
       width: parent.width
       text: "Apply manually"
       color: panel.fg; font.family: panel.ff; font.pixelSize: Style.font.subtitle; font.bold: true
     }
-    Text {
+    PlainText {
       width: parent.width
       text: "Some changes take effect only after a reload. Only the shell restart asks first."
       color: panel.dim; font.family: panel.ff; font.pixelSize: Style.font.caption
@@ -84,7 +84,7 @@ Column {
     }
   }
 
-  Text {
+  PlainText {
     width: parent.width
     visible: panel.settingsLoading
     text: "Loading settings…"
@@ -95,7 +95,7 @@ Column {
     width: parent.width
     spacing: Style.space(8)
     visible: !panel.settingsLoading && panel.settingsError !== ""
-    Text {
+    PlainText {
       width: parent.width
       text: panel.settingsError
       color: panel.warnColor; font.family: panel.ff; font.pixelSize: Style.font.caption
@@ -108,7 +108,7 @@ Column {
     }
   }
 
-  Text {
+  PlainText {
     width: parent.width
     visible: !panel.settingsLoading && panel.settingsError === "" && panel.settingGroups.length === 0
     text: panel.settingFilter === "customised" && panel.settingSearch === ""
@@ -126,7 +126,7 @@ Column {
       function groupAt(i) { return groupRepeater.itemAt(i) }
       width: st.width
       spacing: Style.space(8)
-      Text {
+      PlainText {
         width: parent.width
         text: modelData.domain
         color: panel.fg; font.family: panel.ff; font.pixelSize: Style.font.title; font.bold: true

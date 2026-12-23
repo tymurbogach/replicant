@@ -15,20 +15,21 @@ BorderSurface {
     anchors.fill: parent
     anchors.margins: Style.space(8)
     spacing: Style.space(4)
-    Text {
+    PlainText {
       width: parent.width
       text: panel.selectionSummary.selected + " selected · " + panel.visibleConfigRows.length + " visible · "
             + panel.selectionSummary.files + " files · " + R.sizeText(panel.selectionSummary.bytes)
       color: panel.fg; font.family: panel.ff; font.pixelSize: Style.font.caption
     }
-    Text {
+    PlainText {
       width: parent.width
       visible: panel.selectedRows.some(function(r) { return r.locked === true || r.sync_state === "locked" })
       text: "Locked rows need the encryption key first: import it, then select them again."
       color: panel.warnColor; font.family: panel.ff; font.pixelSize: Style.font.caption
       wrapMode: Text.WordWrap
     }
-    Row {
+    Flow {
+      width: parent.width
       spacing: Style.space(6)
       Button { text: "Save"; visible: panel.bulkActions.indexOf("save") >= 0; bordered: true; foreground: panel.fg; accent: Commons.Color.accent; fontFamily: panel.ff; onClicked: panel.doBulk("save") }
       Button {

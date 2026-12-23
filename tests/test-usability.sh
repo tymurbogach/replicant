@@ -63,6 +63,13 @@ for k in $keys; do
   check_true "key '$k' is named as ($k)" grep -qF "($k)" <<<"$shown"
 done
 
+section "no text on screen is ever markup"
+# A plain Text guesses its format: a commit subject shaped like <img src=…>
+# would load it. PlainText is the only element that may set one.
+bare=$(grep -nP '(^|[^\w.])Text\s*\{|(Rich|Styled|Auto|Markdown)Text\b' "${QML[@]}" | grep -v 'components/PlainText.qml' || true)
+check "text elements that guess their format" "" "$bare"
+check_true "PlainText sets the format" grep -qF 'textFormat: Text.PlainText' "$ROOT/components/PlainText.qml"
+
 section "every icon-only button says what it does"
 # A glyph on its own is a guess, and its tooltip is the only label it has.
 unlabelled=$(awk '
@@ -107,6 +114,19 @@ check_true "backup removal has its own result job" \
   grep -qF 'controller.run("prune-backups", [root.cli, "backups", "--prune", "--apply"], { label: "Remove backups" })' "$PANEL"
 check_false "bulk confirmations hide internal action identifiers" \
   grep -qF '"Apply '\''" + action + "'\'' to "' "$PANEL"
+
+section "a control says what a click does"
+check_true "a chip opens the filter of its own state" \
+  grep -qF '["off", "incoming", "missing"].indexOf(id) !== -1 ? id : "changed"' "$PANEL"
+check_true "Retry push needs nothing left to save" \
+  grep -qF 'pushOnly: panel.remoteState === "ahead" && panel.nDirty === 0' "$ROOT/components/StatusCard.qml"
+check "the status card decides that once" "1" \
+  "$(grep -c 'remoteState === "ahead"' "$ROOT/components/StatusCard.qml")"
+check_true "a copy does not refresh the whole status" \
+  grep -qF 'job === "copy-path" || job === "copy-output"' "$PANEL"
+check_true "the bulk buttons wrap" bash -c 'grep -A2 "Flow {" "$1" | grep -qF "width: parent.width"' _ "$ROOT/components/BulkFooter.qml"
+check_true "the login command is quoted" grep -qF 'root.shellQuote(root.cli) + " login"' "$PANEL"
+check_true "the spinner obeys the animation setting" grep -qF '!Style.reduceMotion' "$ROOT/components/ResultBar.qml"
 
 section "status failure is not first-time setup"
 check_true "the panel stores a status error" grep -qF 'property string statusError' "$PANEL"

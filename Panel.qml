@@ -442,7 +442,7 @@ Panel {
   readonly property string icRight: R.mdi(0xF0142)      // chevron-right
   readonly property string icUp: R.mdi(0xF005D)         // arrow-up
   readonly property string icInfo: R.mdi(0xF02FC)       // information
-  readonly property string icMachine: R.mdi(0xF0176)    // laptop
+  readonly property string icMachine: R.mdi(0xF0AAB)    // desktop-tower-monitor
   readonly property string icUpdate: R.mdi(0xF06B0)     // update
   readonly property string icCheck: R.mdi(0xF05E0)      // check-circle
   readonly property string icAlert: R.mdi(0xF0028)      // alert-circle
@@ -459,12 +459,16 @@ Panel {
   // reads as three distinct hexagons, at 13px it collapses into rings.
   readonly property string icReplicant: R.mdi(0xF10F2)  // hexagon-multiple-outline
   readonly property string icShared: R.mdi(0xF0191)     // content-duplicate
-  readonly property string icProfile: R.mdi(0xF0322)   // laptop
+  readonly property string icProfile: R.mdi(0xF0322)    // laptop
   readonly property string icOff: R.mdi(0xF0377)       // minus-circle-outline
   // A list with a minus, NOT a waste basket. Untracking removes an entry from
   // your list and the copy from the repo; the file on the machine is untouched,
   // and a trash can on that button would say the opposite of what it does.
   readonly property string icUntrack: R.mdi(0xF0410)    // playlist-remove
+
+  // A machine is drawn as what it is. Any other profile name says nothing
+  // about the chassis, so it gets the desktop.
+  function machineIcon(profile) { return String(profile || "").indexOf("laptop") === 0 ? root.icProfile : root.icMachine }
 
   // Paths are shown the way the CLI shows them. "/home/<user>" is a third of a
   // row spent saying nothing.
@@ -578,7 +582,10 @@ Panel {
       if (!root.isOpen("__suggest")) root.toggleCard("__suggest")
       return
     }
-    root.stateFilter = id === "off" ? "off" : id === "tracked" ? "all" : "changed"
+    // A state with a filter of its own opens that filter: "2 gone" must not
+    // land on a list where the two are mixed with everything else.
+    root.stateFilter = id === "tracked" ? "all"
+                     : ["off", "incoming", "missing"].indexOf(id) !== -1 ? id : "changed"
   }
 
   readonly property var tabs: [
@@ -593,16 +600,20 @@ Panel {
   // state filter and sorted (replicant.js, rowsFor).
   function rowsFor(categoryId) { return R.rowsForList(root.everyRow, categoryId, root.fileSearch, root.stateFilter) }
   readonly property bool filtering: root.fileSearch !== "" || root.stateFilter !== "all"
+  // Each filter with its count, as on the Settings tab. A filter that would
+  // show nothing is not drawn, unless it is the one in use.
   readonly property var filterOptions: [
-    { value: "all", label: "All", tooltip: "Every tracked file" },
-    { value: "changed", label: "Changed",
+    { value: "all", label: "All", count: root.nTracked, tooltip: "Every tracked file" },
+    { value: "changed", label: "Changed", count: root.nChanged,
       tooltip: "Unsaved, to restore, to push, or gone from this machine: the rows with a button to press" },
-    { value: "incoming", label: "Incoming", tooltip: "Rows saved by another machine and waiting to be restored" },
-    { value: "missing", label: "Missing", tooltip: "Tracked rows that are not on this machine" },
-    { value: "locked", label: "Locked", tooltip: "Secrets that need the encryption key" },
-    { value: "large", label: "Large", tooltip: "Files and trees of at least 1 MB" },
-    { value: "off", label: "Off", tooltip: "Switched off: never saved from here, never restored onto here" }
-  ]
+    { value: "incoming", label: "Incoming", count: root.nIncoming, tooltip: "Rows saved by another machine and waiting to be restored" },
+    { value: "missing", label: "Missing", count: root.nMissing, tooltip: "Tracked rows that are not on this machine" },
+    { value: "locked", label: "Locked", count: root.nLocked, tooltip: "Secrets that need the encryption key" },
+    { value: "large", label: "Large", count: root.nLarge, tooltip: "Files and trees of at least 1 MB" },
+    { value: "off", label: "Off", count: root.nOff, tooltip: "Switched off: never saved from here, never restored onto here" }
+  ].filter(function(o) {
+    return o.value === "all" || o.value === "changed" || o.count > 0 || o.value === root.stateFilter
+  }).map(function(o) { return { value: o.value, label: o.label + "  " + o.count, tooltip: o.tooltip } })
 
   // Categories that actually have something in them, with their counts. An
   // empty card is a card you have to read and then dismiss.
@@ -612,18 +623,22 @@ Panel {
     for (var i = 0; i < cats.length; i++) {
       var rows = root.rowsFor(cats[i].id)
       var total = R.rowsForList(root.everyRow, cats[i].id, "", "all").length
-      if (rows.length === 0) continue
+      // The Plugins card lists every plugin, not only the ones with a file of
+      // their own to save, so it stays while there is a plugin to list.
+      var nPlugins = cats[i].id === "plugins" && !root.filtering ? R.pluginRows(root.repoState).length : 0
+      if (rows.length === 0 && nPlugins === 0) continue
       // Counted from the same states the badges render, not a separate word.
-      var changed = 0, off = 0, incoming = 0
+      var changed = 0, off = 0, incoming = 0, locked = 0
       for (var j = 0; j < rows.length; j++) {
         if (rows[j].sync_state === "unsaved" || rows[j].sync_state === "unpushed") changed++
         if (rows[j].sync_state === "incoming") incoming++
         if (rows[j].synced === false) off++
+        if (rows[j].sync_state === "locked" || rows[j].locked === true) locked++
       }
       out.push({
         id: cats[i].id, icon: cats[i].icon, label: cats[i].label,
         description: cats[i].description, method: cats[i].method,
-        rows: rows, count: rows.length, total: total, changed: changed, off: off, incoming: incoming
+        rows: rows, count: rows.length, total: total, plugins: nPlugins, changed: changed, off: off, incoming: incoming, locked: locked
       })
     }
     return out
@@ -647,8 +662,7 @@ Panel {
   // What reset-all would touch: a file Omarchy ships a default for, here, not
   // at that default, and where `omarchy refresh config` can reach it.
   readonly property int resetDiffers: (root.repoState.entries || []).filter(function(entry) {
-    return entry.kind !== "secret" && entry.exists === true && entry.is_default !== true
-           && entry.is_dir !== true && entry.source !== "user"
+    return entry.can_reset === true && entry.is_default !== true
   }).length
   // Third-party themes/plugins the inventory knows about but this machine
   // does not have. `restore` reports these, it never installs them: one row,
@@ -815,7 +829,7 @@ Panel {
              "Create the private GitHub repo " + name + " using " + root.createTransport.toUpperCase() + " and push this machine into it?",
              "Create")
   }
-  function startGithubLogin() { root.setupPollAttempts = 10; root.setupStatusLoaded = false; root.runVisible(root.cli + " login") }
+  function startGithubLogin() { root.setupPollAttempts = 10; root.setupStatusLoaded = false; root.runVisible(root.shellQuote(root.cli) + " login") }
 
   function loadShortcuts() {
     if (root.shortcutsLoaded || root.shortcutsLoading) return false
@@ -1567,11 +1581,13 @@ Panel {
         root.busyLabel = ""; root.lastTitle = "Health check"; root.lastOk = text.indexOf("No problems found.") !== -1
         root.lastWarn = false; root.lastCancelled = false
         root.lastOutput = text; root.openViewer("Health check", text, "output")
-      } else if (job === "copy-path") {
+      } else if (job === "copy-path" || job === "copy-output") {
+        // A copy changes nothing on disk, so it asks for no new status.
+        var copied = job === "copy-path" ? "the path" : "the text"
         root.busyLabel = ""
-        root.lastTitle = "Copy path"
+        root.lastTitle = meta.label
         root.lastOk = code === 0; root.lastWarn = false; root.lastCancelled = false
-        root.lastOutput = code === 0 ? "Copied the path to the clipboard." : "Could not copy the path. Is wl-copy available?"
+        root.lastOutput = code === 0 ? "Copied " + copied + " to the clipboard." : "Could not copy " + copied + ". Is wl-copy available?"
       } else if (job !== "") {
         root.finish(meta.label || job, code, stdoutText, stderrText, meta.progressResult)
         if (["track", "untrack", "forget"].indexOf(job) >= 0) {
@@ -1783,7 +1799,7 @@ Panel {
           radius: Style.cornerRadius
           color: Qt.rgba(Commons.Color.accent.r, Commons.Color.accent.g, Commons.Color.accent.b, 0.10)
           borderSpec: Border.controlSpec("focus", root.fg, Commons.Color.accent)
-          Text {
+          PlainText {
             anchors.fill: parent
             anchors.leftMargin: Style.spacing.rowPaddingX
             anchors.rightMargin: Style.spacing.rowPaddingX
@@ -1834,7 +1850,7 @@ Panel {
           spacing: Style.space(10)
 
           // ══════════════ first run ══════════════
-          Text {
+          PlainText {
             width: parent.width
             visible: !root.asked
             text: "Checking this machine…"
@@ -1845,13 +1861,13 @@ Panel {
             width: parent.width
             spacing: Style.space(8)
             visible: root.asked && root.statusError !== ""
-            Text {
+            PlainText {
               width: parent.width
               text: root.statusErrorTitle || "Could not read Replicant status"
               color: root.warnColor; font.family: root.ff; font.pixelSize: Style.font.title; font.bold: true
               wrapMode: Text.WordWrap
             }
-            Text {
+            PlainText {
               width: parent.width
               text: root.statusError
               color: root.dim; font.family: root.ff; font.pixelSize: Style.font.caption
@@ -1872,12 +1888,12 @@ Panel {
             // response arrives.
             visible: root.asked && root.statusError === "" && !root.ready
 
-            Text {
+            PlainText {
               width: parent.width
               text: "No backup repo yet"
               color: root.fg; font.family: root.ff; font.pixelSize: Style.font.title; font.bold: true
             }
-            Text {
+            PlainText {
               width: parent.width
               text: "Replicant keeps your configs, secrets and package inventory in a private GitHub repo of your own. Create one now, or clone the one you already made on another machine."
               color: root.dim; font.family: root.ff; font.pixelSize: Style.font.caption; wrapMode: Text.WordWrap
@@ -1886,25 +1902,25 @@ Panel {
               width: parent.width
               spacing: Style.space(3)
               visible: root.setupStatusLoading || root.setupStatusLoaded || root.setupStatusError !== ""
-              Text {
+              PlainText {
                 visible: root.setupStatusLoading
                 text: "Checking GitHub and SSH setup…"
                 color: root.dim; font.family: root.ff; font.pixelSize: Style.font.caption
               }
-              Text {
+              PlainText {
                 visible: root.setupStatusError !== ""
                 text: root.setupStatusError
                 color: root.warnColor; font.family: root.ff; font.pixelSize: Style.font.caption
                 wrapMode: Text.WordWrap
               }
-              Text {
+              PlainText {
                 visible: root.setupStatusLoaded
                 text: "GitHub API: " + root.setupState(root.setupStatus.github, "github")
                       + (root.setupStatus.github && root.setupStatus.github.login ? " (" + root.setupStatus.github.login + ")" : "")
                 color: root.githubReady() ? root.okColor : root.warnColor
                 font.family: root.ff; font.pixelSize: Style.font.caption
               }
-              Text {
+              PlainText {
                 visible: root.setupStatusLoaded
                 text: "GitHub SSH: " + root.setupState(root.setupStatus.ssh, "ssh")
                 color: root.sshReady() ? root.okColor : root.warnColor
@@ -1960,10 +1976,11 @@ Panel {
         id: bulkFooter
         panel: root
         visible: root.manageMode && root.activeTab === "configs"
-        anchors.bottom: footer.top
+        // A hidden result bar still has a height, and it would leave a gap.
+        anchors.bottom: footer.visible ? footer.top : parent.bottom
         anchors.left: parent.left
         anchors.right: parent.right
-        anchors.bottomMargin: Style.space(6)
+        anchors.bottomMargin: footer.visible ? Style.space(6) : 0
       }
 
       // ─────────────────────────────── overlays ──────────────────────────────
@@ -1984,11 +2001,11 @@ Panel {
           anchors.fill: parent
           anchors.margins: Style.space(12)
           spacing: Style.space(8)
-          Text {
+          PlainText {
             text: "Create your private data repo"
             color: root.fg; font.family: root.ff; font.pixelSize: Style.font.title; font.bold: true
           }
-          Text {
+          PlainText {
             width: parent.width
             text: "Choose a name and the Git transport. GitHub keeps the repo private."
             color: root.dim; font.family: root.ff; font.pixelSize: Style.font.caption; wrapMode: Text.WordWrap
@@ -2005,14 +2022,14 @@ Panel {
             // repository while the person is still editing its name.
             onAccepted: createRepoButton.forceActiveFocus()
           }
-          Text {
+          PlainText {
             visible: createDialog.createRepoNameFieldInvalid()
             text: "Use only letters, numbers, dots, underscores and hyphens."
             color: "#e05d5d"; font.family: root.ff; font.pixelSize: Style.font.caption
           }
           Row {
             spacing: Style.space(6)
-            Text { text: "Transport"; color: root.dim; font.family: root.ff; font.pixelSize: Style.font.caption }
+            PlainText { text: "Transport"; color: root.dim; font.family: root.ff; font.pixelSize: Style.font.caption }
             Button {
               text: "HTTPS"; bordered: true; fontFamily: root.ff
               foreground: root.createTransport === "https" ? Commons.Color.accent : root.dim
@@ -2026,7 +2043,7 @@ Panel {
               onClicked: root.createTransport = "ssh"
             }
           }
-          Text {
+          PlainText {
             text: "GitHub API: " + root.setupState(root.setupStatus.github, "github")
                   + "    SSH: " + root.setupState(root.setupStatus.ssh, "ssh")
             color: root.githubReady() ? root.okColor : root.warnColor
@@ -2067,11 +2084,11 @@ Panel {
           anchors.fill: parent
           anchors.margins: Style.space(12)
           spacing: Style.space(8)
-          Text {
+          PlainText {
             text: "Connect your private repo"
             color: root.fg; font.family: root.ff; font.pixelSize: Style.font.title; font.bold: true
           }
-          Text {
+          PlainText {
             width: parent.width
             text: "Paste the GitHub URL for the private repo you already created (HTTPS or SSH)."
             color: root.dim; font.family: root.ff; font.pixelSize: Style.font.caption; wrapMode: Text.WordWrap
@@ -2086,7 +2103,7 @@ Panel {
             onActiveFocusChanged: root.noteFocus(cloneUrlField, activeFocus)
             onAccepted: cloneRepoButton.forceActiveFocus()
           }
-          Text {
+          PlainText {
             visible: root.cloneRepoUrl.trim() === "" || !(root.cloneRepoUrl.trim().indexOf("https://") === 0 || root.cloneRepoUrl.trim().indexOf("git@") === 0)
             text: root.cloneRepoUrl.trim() === "" ? "Enter the private repository URL (HTTPS or SSH)." : "Use https://github.com/… or git@github.com:…"
             color: root.dim; font.family: root.ff; font.pixelSize: Style.font.caption
@@ -2134,11 +2151,11 @@ Panel {
           anchors.fill: parent
           anchors.margins: Style.space(12)
           spacing: Style.space(8)
-          Text {
+          PlainText {
             text: "Keyboard help"
             color: root.fg; font.family: root.ff; font.pixelSize: Style.font.title; font.bold: true
           }
-          Text {
+          PlainText {
             text: "1-4 tabs   (j) next   (k) previous   arrows move   Enter opens\n"
                   + "m manages   / filters   s save   p pull   c collapse   a add   r refreshes   Esc closes   (?) help"
             color: root.dim; font.family: root.ff; font.pixelSize: Style.font.caption

@@ -24,12 +24,17 @@ Card {
   keyboardId: cc.navigationId
   title: cc.card.label
   subtitle: cc.card.description
-  countText: cc.card.count === cc.card.total ? String(cc.card.count)
+  // With no file to count, the Plugins card counts the plugins it lists.
+  readonly property bool listOnly: (cc.card.plugins || 0) > 0 && cc.card.total === 0
+  countText: cc.listOnly ? String(cc.card.plugins)
+             : cc.card.count === cc.card.total ? String(cc.card.count)
              : String(cc.card.count) + "/" + String(cc.card.total)
-  statusText: cc.card.incoming > 0 ? cc.card.incoming + " to restore"
+  statusText: cc.listOnly ? ""
+            : cc.card.incoming > 0 ? cc.card.incoming + " to restore"
             : cc.card.changed > 0 ? cc.card.changed + " changed"
+            : cc.card.locked > 0 ? cc.card.locked + " locked"
             : cc.card.off > 0 ? cc.card.off + " off" : "in sync"
-  statusTone: cc.card.incoming > 0 ? "warn" : cc.card.changed > 0 ? "accent" : ""
+  statusTone: cc.card.incoming > 0 || (cc.card.changed === 0 && cc.card.locked > 0) ? "warn" : cc.card.changed > 0 ? "accent" : ""
   tint: cc.card.incoming > 0 ? "warn" : cc.card.changed > 0 ? "accent" : ""
   collapsible: true
   // A filter is a question about the rows, so while one is on, every card
@@ -51,6 +56,7 @@ Card {
     panel: cc.panel
     width: parent.width
     visible: cc.card.id === "plugins" && !panel.filtering
+    hasFiles: cc.card.count > 0
   }
 
   Repeater {

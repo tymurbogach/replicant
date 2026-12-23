@@ -20,6 +20,10 @@ Column {
   property string searchText: ""
   property string legend: ""
   property string collapseTip: ""
+  // An optional button beside "Collapse all", for a tab with a mode of its own.
+  property string actionText: ""
+  property string actionTip: ""
+  signal actionClicked()
   signal searchEdited(string text)
   signal filterPicked(string value)
   function focusSearch() { field.forceActiveFocus() }
@@ -38,7 +42,8 @@ Column {
     TextField {
       id: field
       objectName: panel.activeTab === "settings" ? "settings-search" : "configs-search"
-      width: parent.width - collapseBtn.width - Style.space(8)
+      width: parent.width - collapseBtn.width - parent.spacing
+             - (actionBtn.visible ? actionBtn.width + parent.spacing : 0)
       placeholderText: fb.placeholder
       foreground: panel.fg
       accent: Commons.Color.accent
@@ -47,6 +52,14 @@ Column {
       onTextChanged: if (R.searchSyncShouldEmit(field.text, fb.searchText)) fb.searchEdited(field.text)
       onActiveFocusChanged: panel.noteFocus(field, activeFocus)
       Keys.onEscapePressed: { field.text = ""; panel.releaseFocus() }
+    }
+    Button {
+      id: actionBtn
+      visible: fb.actionText !== ""
+      text: fb.actionText; bordered: true
+      foreground: panel.fg; accent: Commons.Color.accent; fontFamily: panel.ff
+      tooltipText: fb.actionTip
+      onClicked: fb.actionClicked()
     }
     Button {
       id: collapseBtn
@@ -76,9 +89,11 @@ Column {
   }
 
   // The badges, once. Every row that needs a word says it in words too.
-  Text {
+  PlainText {
     width: parent.width
-    text: fb.legend
+    // The space inside "● unsaved" does not break, so a line never ends in a
+    // badge without its word.
+    text: fb.legend.replace(/(\S) (?=\S)/g, "$1\u00a0")
     color: panel.dim; font.family: panel.ff; font.pixelSize: Style.font.caption
     wrapMode: Text.WordWrap
   }

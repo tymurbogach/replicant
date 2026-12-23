@@ -22,7 +22,7 @@ Column {
       anchors.leftMargin: Style.spacing.rowPaddingX
       anchors.rightMargin: Style.spacing.rowPaddingX
       spacing: Style.space(8)
-      Text {
+      PlainText {
         anchors.verticalCenter: parent.verticalCenter
         width: parent.width - allBtn.width - Style.space(8)
         text: panel.shortcutsLoaded
@@ -55,7 +55,7 @@ Column {
     onClicked: { panel.shortcutsLoaded = false; panel.loadShortcuts() }
   }
 
-  Text {
+  PlainText {
     width: parent.width - Style.spacing.rowPaddingX * 2
     x: Style.spacing.rowPaddingX
     visible: panel.shortcutsLoaded && !panel.showAllShortcuts && panel.shortcuts.own_count === 0
@@ -79,13 +79,13 @@ Column {
         anchors.leftMargin: Style.spacing.rowPaddingX + Style.space(6)
         anchors.rightMargin: Style.spacing.rowPaddingX
         spacing: Style.space(10)
-        Text {
+        PlainText {
           width: Style.space(150)
           text: keyRow.modelData.key
           color: panel.fg; font.family: panel.mono; font.pixelSize: Style.font.caption
           elide: Text.ElideRight
         }
-        Text {
+        PlainText {
           width: parent.width - Style.space(160)
           text: keyRow.modelData.kind === "unbind"
                 ? "(unbound)"
