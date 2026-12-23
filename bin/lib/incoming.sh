@@ -270,8 +270,7 @@ _incoming_before_index() {
   content=$(cat -- "$plain" 2>/dev/null || true)
   rm -f -- "$plain"
   [[ -n "$content" ]] || return 1
-  vault_index_validate "$content" 2>/dev/null || return 1
-  printf '%s\n' "$content"
+  vault_index_read "$content" 2>/dev/null
 }
 
 # Used by the replicant CLI wrapper

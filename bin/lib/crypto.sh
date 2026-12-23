@@ -237,9 +237,9 @@ vault_new_blob_id() {
   return 1
 }
 
-# vault_index_version: the index version this repo uses. Version 1 carries
-# {id, scope, blob}; version 2 adds the secret path and source, so custom
-# secrets are discoverable from the encrypted index alone.
+# vault_index_version: the version the index file declares. Every entry holds
+# {id, path, scope, source, blob}, so custom secrets are discoverable from the
+# encrypted index alone.
 vault_index_version() { printf '2\n'; }
 
 # vault_index_validate [index-json]: 0 when the decrypted index is sound for
@@ -252,15 +252,15 @@ vault_index_validate() {
   jq -e --argjson want "$want" '.version == $want and (.secrets | type) == "array"' <<<"$idx" >/dev/null 2>&1 || {
     printf 'replicant: vault/index.age is not a version %s secret index\n' "$want" >&2; return 1; }
   local bad
-  bad=$(jq -r --argjson want "$want" '
+  bad=$(jq -r '
     def need(c; msg): if c then . else error(msg) end;
     .secrets | to_entries | sort_by(.value.id) | .[]
     | .value as $e
     | need(($e.id | type) == "string" and ($e.id | test("^[A-Za-z0-9._/\\-]+$")); "bad id \($e.id)")
     | need(($e.scope | type) == "string" and ($e.scope == "shared" or $e.scope == "profile" or $e.scope == "off"); "bad scope for \($e.id)")
     | need(($e.blob | type) == "string" and ($e.blob | test("^[0-9a-f]{32}$")); "bad blob for \($e.id)")
-    | need(($want == 1 and (.value | has("path") | not)) or (($e.path | type) == "string" and ($e.path | startswith("/")) and (($e.path | test("[\u0000-\u001f\u007f]|(^|/)\\.\\.(/|$)")) | not)); "bad path for \($e.id)")
-    | need(($want == 1 and (.value | has("source") | not)) or ($e.source == "user" or $e.source == "override"); "bad source for \($e.id)")
+    | need((($e.path | type) == "string" and ($e.path | startswith("/")) and (($e.path | test("[\u0000-\u001f\u007f]|(^|/)\\.\\.(/|$)")) | not)); "bad path for \($e.id)")
+    | need(($e.source == "user" or $e.source == "override"); "bad source for \($e.id)")
     | "\($e.id)\t\($e.path // "")\t\($e.blob)"' <<<"$idx" 2>&1) || {
     printf 'replicant: vault index is invalid: %s\n' "$(sed -e 's/^jq: error ([^)]*): //' <<<"$bad" | head -n1)" >&2; return 1; }
   local dups
@@ -277,6 +277,12 @@ vault_index_validate() {
 # empty registry, not an error: no secret saved yet. Anything else that fails
 # (no key, tampered file) fails, and the caller treats it as locked.
 vault_index_decrypt() {
+  local content
+  content=$(_vault_index_plain) || return 1
+  vault_index_read "$content"
+}
+# _vault_index_plain: the index exactly as the repo holds it, unchecked.
+_vault_index_plain() {
   vault_identity_ok || return 1
   local idx
   idx=$(vault_index_file)
@@ -295,10 +301,24 @@ vault_index_decrypt() {
     printf 'replicant: vault/index.age does not decrypt with this key\n' >&2
     return 1
   fi
-  local content
-  content=$(cat -- "$plain")
+  cat -- "$plain"
   _vault_drop_tree "$plaindir"
-  vault_index_validate "$content" || return 1
+}
+# vault_index_read <index-json>: a decrypted index, checked and ready to use.
+# Releases before 0.44.0 lost the path and source of a shipped secret when the
+# first save held more than one. The shipped list still knows both, so the
+# entry is completed here and the next save writes it back whole. Anything
+# else that is wrong still fails.
+vault_index_read() {
+  local content="$1" full
+  if ! vault_index_validate "$content" 2>/dev/null; then
+    full=$(printf '%s\n' "${SECRETS_MANIFEST[@]}" | jq -Rn -c --argjson idx "$content" '
+      ([inputs | capture("^(?<path>.*):(?<id>[^:]+)$") | {key: .id, value: .path}] | from_entries) as $known
+      | $idx | .secrets |= map(
+          if (has("path") or has("source") | not) and $known[.id] != null
+          then . + {path: $known[.id], source: "override"} else . end)' 2>/dev/null) && content="$full"
+    vault_index_validate "$content" || return 1
+  fi
   printf '%s\n' "$content"
 }
 # vault_index_user_entries <index-json>: the user-sourced secrets as
@@ -320,20 +340,14 @@ vault_index_scope() {
 # vault_save_entry <src> <rel> <index-json> [source]: encrypt one live secret
 # into the vault. Prints the (possibly unchanged) index JSON. An unchanged
 # plaintext keeps its ciphertext byte for byte, so git stays quiet when
-# nothing moved. On version 3 the index entry also records the live path and
-# the source; on older layouts the version 1 shape is preserved byte for byte.
+# nothing moved.
 vault_save_entry() {
-  local src="$1" rel="$2" idx="$3" source="${4:-}"
+  local src="$1" rel="$2" idx="$3" source="${4:-}" rec blobs blob
   if [[ -z "$source" ]]; then
     if is_user_entry "$rel" 2>/dev/null; then source=user; else source=override; fi
   fi
   case "$source" in user|override) ;;
     *) printf 'replicant: secret source is not user or override\n' >&2; return 1 ;; esac
-  # Readiness is decided before any mutation: the blob lands before the index,
-  # so a mid-save check would see blobs without an index and misread a valid
-  # setup as incomplete. Committed states stay covered by require_ready_schema.
-  local ready=0
-  repo_is_ready 2>/dev/null && ready=1
   rec=$(vault_recipient) || return 1
   blobs=$(vault_blobs_dir)
   mkdir -p "$blobs" || return 1
@@ -395,14 +409,9 @@ vault_save_entry() {
       printf 'replicant: secret %s has invalid scope %s\n' "$rel" "$existing_scope" >&2
       return 1 ;;
   esac
-  if (( ready )); then
-    jq -c --arg id "$rel" --arg path "$src" --arg scope "$scope" \
-      --arg source "$source" --arg blob "$blob" \
-      '.secrets |= (map(select(.id != $id)) + [{id: $id, path: $path, scope: $scope, source: $source, blob: $blob}])' <<<"$idx"
-  else
-    jq -c --arg id "$rel" --arg scope "$scope" --arg blob "$blob" \
-      '.secrets |= (map(select(.id != $id)) + [{id: $id, scope: $scope, blob: $blob}])' <<<"$idx"
-  fi
+  jq -c --arg id "$rel" --arg path "$src" --arg scope "$scope" \
+    --arg source "$source" --arg blob "$blob" \
+    '.secrets |= (map(select(.id != $id)) + [{id: $id, path: $path, scope: $scope, source: $source, blob: $blob}])' <<<"$idx"
 }
 
 # vault_empty: true when the repo holds no vault at all: no index and no
@@ -487,13 +496,14 @@ vault_save_all() {
 }
 
 # vault_index_write <index-json>: encrypt the index, preserving the current
-# ciphertext when the registry did not change. The canonical shape follows
-# the repo's index version.
+# ciphertext when the registry did not change. An index that no machine could
+# read back is refused here, before it replaces a good one.
 vault_index_write() {
   local idx="$1" cur canon_old canon_new rec tmp enc want
   want=$(vault_index_version)
   idx=$(jq -c -S --argjson want "$want" '{version: $want, secrets: (.secrets | sort_by(.id))}' <<<"$1") || return 1
-  if cur=$(vault_index_decrypt 2>/dev/null); then
+  vault_index_validate "$idx" || return 1
+  if cur=$(_vault_index_plain 2>/dev/null); then
     canon_old=$(jq -c -S --argjson want "$want" '{version: $want, secrets: (.secrets | sort_by(.id))}' <<<"$cur" 2>/dev/null || true)
     [[ "$canon_old" == "$idx" ]] && return 0
   fi

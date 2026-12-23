@@ -120,6 +120,41 @@ check "…with no stray blob" "0" \
 git -C "$REPO_DIR" add -A >/dev/null 2>&1
 git -C "$REPO_DIR" commit -qm "secrets in the vault" >/dev/null 2>&1
 
+section "a first save with several secrets writes every entry whole"
+# The second secret of the first save used to lose its path and its source,
+# because the first one had already put a blob in a vault without an index.
+# No machine could read that vault again.
+firsts="$TMP/firsts"
+several() {
+  rm -rf -- "$firsts"
+  HOME="$firsts/home" OMARCHY_REPLICANT_HOME="$firsts/data" bash -c '
+    set -uo pipefail
+    mkdir -p "$HOME/.ssh" "$HOME/.config/environment.d" "$HOME/.config/hypr"
+    printf "mine\n" > "$HOME/.config/hypr/input.lua"
+    source "$1" 2>/dev/null; set +e +u
+    { core_backup; key_init
+      printf "first-save-one\n" > "$HOME/.ssh/id_ed25519"
+      printf "first-save-two\n" > "$HOME/.ssh/id_ed25519.pub"
+      printf "THREE=first-save\n" > "$HOME/.config/environment.d/60-secrets.conf"
+      core_backup; } >/dev/null 2>&1
+    eval "$2"' _ "$CORE" "$1" 2>&1
+}
+index_of='age -d -i "$REPLICANT_HOME/keys/identity.txt" "$REPO_DIR/vault/index.age"'
+check "three secrets, three whole entries" "3" \
+  "$(several "$index_of" | jq '[.secrets[] | select(.path != null and .source == "override")] | length')"
+check_true "…and the vault reads back" several 'vault_index_decrypt >/dev/null'
+# A vault that an earlier release damaged this way has to open, and heal.
+damage="$index_of"' | jq -c "(.secrets[1:][]) |= del(.path, .source)" > "$HOME/damaged"
+  age -r "$(cat "$REPO_DIR/.replicant/recipient.txt")" -o "$REPO_DIR/vault/index.age" "$HOME/damaged"; '
+check "a damaged index still names every path" "3" \
+  "$(several "$damage vault_index_decrypt" | jq '[.secrets[] | select(.path != null)] | length')"
+check "…and the next save repairs the file" "3" \
+  "$(several "$damage core_backup >/dev/null 2>&1; $index_of" | jq '[.secrets[] | select(.path != null)] | length')"
+check_contains "an unknown entry without a path still fails" "bad path for mine/x" \
+  "$(vault_index_read '{"version":2,"secrets":[{"id":"mine/x","scope":"shared","blob":"0123456789abcdef0123456789abcdef"}]}' 2>&1)"
+check_false "…and never replaces a good index" \
+  vault_index_write '{"version":2,"secrets":[{"id":"mine/x","scope":"shared","blob":"0123456789abcdef0123456789abcdef"}]}'
+
 section "key init refuses a vault that already holds secrets"
 # A fresh key cannot read what is already encrypted: init over a vault with
 # blobs orphaned every secret on the machine, and the setup screen offers
