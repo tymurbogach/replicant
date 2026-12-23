@@ -73,6 +73,8 @@ check "…to the same repo" "$(git -C "$REPO" rev-parse HEAD)" "$(tip "$DATA")"
 refused() {
   local what="$1" needle="$2" data other head out rc id
   data="$(tip "$DATA")"; other="$(tip "$OTHER")"
+  # Journal ids are random, so an older journal could be the first in the list.
+  drop_journals
   edit; rc=0; out=$(run save --all --auto) || rc=$?
   check "$what: save fails" "1" "$rc"
   check_contains "…naming the reason" "$needle" "$out"
