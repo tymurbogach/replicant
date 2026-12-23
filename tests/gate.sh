@@ -18,6 +18,24 @@ esac
 pass=0; fail=0
 ok() { printf '  \x1b[32m\xe2\x9c\x93\x1b[0m %s\n' "$1"; pass=$((pass+1)); }
 bad() { printf '  \x1b[31m\xe2\x9c\x97\x1b[0m %s\n' "$1"; fail=$((fail+1)); }
+# suites <name> <passes> <fails> ...: run suites at once, each in a temporary
+# directory of its own, and report them in the order given.
+suites() {
+  local -a names=() good=() poor=() pids=()
+  local i work
+  work=$(mktemp -d "${TMPDIR:-/tmp}/rp-suites-XXXXXX")
+  while (( $# )); do names+=("$1"); good+=("$2"); poor+=("$3"); shift 3; done
+  for i in "${!names[@]}"; do
+    mkdir "$work/$i"
+    TMPDIR="$work/$i" bash "$HERE/${names[$i]}.sh" > "$work/$i.log" 2>&1 &
+    pids+=("$!")
+  done
+  for i in "${!names[@]}"; do
+    if wait "${pids[$i]}"; then ok "${good[$i]}"
+    else bad "${poor[$i]}"; grep -a '✗' "$work/$i.log" || tail -n 5 "$work/$i.log"; fi
+  done
+  rm -rf -- "$work"
+}
 section() { printf '\n\x1b[1m%s\x1b[0m\n' "$1"; }
 
 # Isolated environment. Every gate gets a fresh HOME, XDG dirs, and a private
@@ -154,7 +172,7 @@ gate_g1() {
   if grep -q 'validate_entries' "$ROOT/bin/lib/schema.sh" 2>/dev/null; then ok "entries validation exists"; else bad "entries validation is missing from schema.sh"; fi
   if grep -q 'vault/blobs' "$ROOT/bin/lib/schema.sh" 2>/dev/null; then ok "vault layout is required"; else bad "vault layout is not required by schema.sh"; fi
   if [[ ! -f "$ROOT/bin/lib/legacy.sh" && ! -f "$ROOT/bin/lib/migrate.sh" ]]; then ok "no legacy or migration modules remain"; else bad "a legacy or migration module remains"; fi
-  if "$HERE/test-schema.sh" >/dev/null 2>&1; then ok "schema suite passes"; else bad "schema suite fails"; fi
+  suites test-schema "schema suite passes" "schema suite fails"
 }
 
 gate_g2() {
@@ -167,7 +185,7 @@ gate_g2() {
   if grep -q 'gh repo create "\$name" --private' "$ROOT/bin/lib/repo.sh" 2>/dev/null; then ok "create requests private visibility"; else bad "create does not request --private"; fi
   if grep -qE '^[[:space:]]*(command gh|gh) repo edit' "$ROOT/bin/lib/repo.sh" 2>/dev/null; then bad "bootstrap changes visibility automatically"; else ok "bootstrap never changes visibility automatically"; fi
   grep -q 'gh auth login' "$ROOT/bin/lib/repo.sh" 2>/dev/null && ok "remote failures print recovery commands" || bad "no recovery commands after remote failures"
-  if "$HERE/test-bootstrap.sh" >/dev/null 2>&1; then ok "bootstrap suite passes"; else bad "bootstrap suite fails"; fi
+  suites test-bootstrap "bootstrap suite passes" "bootstrap suite fails"
 }
 gate_g3() {
   section "G3 single-format gate"
@@ -203,9 +221,9 @@ gate_g4() {
   grep -q -- '--force' "$ROOT/bin/replicant" 2>/dev/null && ok "key export knows --force" || bad "key export --force is missing"
   grep -q 'acquire_repo_lock' "$ROOT/bin/replicant" 2>/dev/null && ok "key mutations take the repo lock" || bad "key locking is missing"
   grep -q 'save_plan\|save_stage\|save_validate_commit\|save_activate' "$ROOT/bin/lib/save.sh" 2>/dev/null && ok "core_save is split into phases" || bad "core_save is not split into phases"
-  if "$HERE/test-transaction.sh" >/dev/null 2>&1; then ok "transaction suite passes"; else bad "transaction suite fails"; fi
-  if "$HERE/test-save.sh" >/dev/null 2>&1; then ok "save suite still passes"; else bad "save suite fails"; fi
-  if "$HERE/test-bulk.sh" >/dev/null 2>&1; then ok "bulk suite still passes"; else bad "bulk suite fails"; fi
+  suites test-transaction "transaction suite passes" "transaction suite fails" \
+    test-save "save suite still passes" "save suite fails" \
+    test-bulk "bulk suite still passes" "bulk suite fails"
 }
 gate_g5() {
   section "G5 status, bulk and settings gate"
@@ -247,14 +265,16 @@ gate_g5() {
     && grep -q 'Retry: replicant push' "$ROOT/bin/replicant" 2>/dev/null \
     && ok "settings report persistence and push retries" \
     || bad "settings do not report exact retry commands"
-  if "$HERE/test-state.sh" >/dev/null 2>&1; then ok "state parity suite passes"; else bad "state parity suite fails"; fi
-  if "$HERE/test-bulk.sh" >/dev/null 2>&1; then ok "bulk validation suite passes"; else bad "bulk validation suite fails"; fi
-  if "$HERE/test-bulk-vault.sh" >/dev/null 2>&1; then ok "bulk vault suite passes"; else bad "bulk vault suite fails"; fi
-  if "$HERE/test-settings.sh" >/dev/null 2>&1; then ok "settings unit suite passes"; else bad "settings unit suite fails"; fi
+  suites test-state "state parity suite passes" "state parity suite fails" \
+    test-bulk "bulk validation suite passes" "bulk validation suite fails" \
+    test-bulk-vault "bulk vault suite passes" "bulk vault suite fails" \
+    test-settings "settings unit suite passes" "settings unit suite fails" \
+    test-settings-save "settings persistence suite passes" "settings persistence suite fails" \
+    test-structured "structured editors suite passes" "structured editors suite fails" \
+    test-desktop "desktop editors suite passes" "desktop editors suite fails"
+  # A benchmark needs the machine to itself, so run-all.sh runs it at the end.
+  if [[ "${REPLICANT_BENCH_LATER:-0}" == 1 ]]; then return; fi
   if "$HERE/bench-status-initialized.sh" >/dev/null 2>&1; then ok "initialized status benchmark passes"; else bad "initialized status benchmark fails"; fi
-  if "$HERE/test-settings-save.sh" >/dev/null 2>&1; then ok "settings persistence suite passes"; else bad "settings persistence suite fails"; fi
-  if "$HERE/test-structured.sh" >/dev/null 2>&1; then ok "structured editors suite passes"; else bad "structured editors suite fails"; fi
-  if "$HERE/test-desktop.sh" >/dev/null 2>&1; then ok "desktop editors suite passes"; else bad "desktop editors suite fails"; fi
 }
 gate_g6() {
   section "G6 secret restore gate"
@@ -294,9 +314,9 @@ gate_g6() {
     && grep -q 'never shown' "$ROOT/bin/lib/restore.sh" 2>/dev/null \
     && ok "full restore routes vault secrets without showing contents" \
     || bad "full restore does not handle vault secrets"
-  if "$HERE/test-restore-secrets.sh" >/dev/null 2>&1; then ok "restore secrets suite passes"; else bad "restore secrets suite fails"; fi
-  if "$HERE/test-crypto.sh" >/dev/null 2>&1; then ok "crypto suite still passes"; else bad "crypto suite fails"; fi
-  if "$HERE/test-leaks.sh" >/dev/null 2>&1; then ok "leak scan still passes"; else bad "leak scan fails"; fi
+  suites test-restore-secrets "restore secrets suite passes" "restore secrets suite fails" \
+    test-crypto "crypto suite still passes" "crypto suite fails" \
+    test-leaks "leak scan still passes" "leak scan fails"
 }
 gate_g7() {
   section "G7 progress protocol"
@@ -354,8 +374,8 @@ gate_g7() {
     || bad "a transient close path skips restoration"
 
   section "G7 regression suites"
-  if "$HERE/test-progress.sh" >/dev/null 2>&1; then ok "progress protocol suite passes"; else bad "progress protocol suite fails"; fi
-  if "$HERE/test-g7-navigation.sh" >/dev/null 2>&1; then ok "navigation lifecycle suite passes"; else bad "navigation lifecycle suite fails"; fi
+  suites test-progress "progress protocol suite passes" "progress protocol suite fails" \
+    test-g7-navigation "navigation lifecycle suite passes" "navigation lifecycle suite fails"
   if "$HERE/qml-controller.sh" >/dev/null 2>&1; then ok "real controller QML suite passes"; else bad "real controller QML suite fails"; fi
   if "$HERE/test-g7-screenshots.sh"; then ok "fixed offscreen screenshots match"; else bad "offscreen screenshot suite fails"; fi
 }
@@ -369,10 +389,10 @@ gate_g8() {
   else
     bad "stray test artifacts remain"
   fi
-  if "$HERE/test-g8.sh" >/dev/null 2>&1; then ok "architecture and documentation suite passes"; else bad "architecture and documentation suite fails"; fi
-  if "$HERE/test-reconcile.sh" >/dev/null 2>&1; then ok "reconcile suite passes"; else bad "reconcile suite fails"; fi
-  if "$HERE/test-bulk-vault.sh" >/dev/null 2>&1; then ok "bulk vault suite still passes"; else bad "bulk vault suite fails"; fi
-  if "$HERE/test-transaction.sh" >/dev/null 2>&1; then ok "transaction suite still passes"; else bad "transaction suite fails"; fi
+  suites test-g8 "architecture and documentation suite passes" "architecture and documentation suite fails" \
+    test-reconcile "reconcile suite passes" "reconcile suite fails" \
+    test-bulk-vault "bulk vault suite still passes" "bulk vault suite fails" \
+    test-transaction "transaction suite still passes" "transaction suite fails"
 }
 
 "gate_$(echo "$PHASE" | tr '[:upper:]' '[:lower:]')"

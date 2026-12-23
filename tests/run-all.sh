@@ -64,33 +64,46 @@ run_step "coverage" bash "$HERE/coverage-check.sh" || had_failure=1
 section "static: version bump"
 run_step "version" bash "$HERE/check-version-bump.sh" || had_failure=1
 
-section "suites without a phase gate"
-for suite in test-cli test-core test-journey test-modules test-interruptions test-usability test-restore-confirmation; do
-  echo "--- $suite ---"
-  if out=$(bash "$HERE/$suite.sh" 2>&1); then
-    printf '%s\n' "$out"
+# Every part builds its own HOME, repository and stubs, so parts run together,
+# each in a temporary directory of its own. The benchmarks run alone, below.
+PARTS=$(mktemp -d /tmp/rp-all.XXXXXX)
+trap 'rm -rf -- "$PARTS"' EXIT
+JOBS="${REPLICANT_TEST_JOBS:-$(( ($(nproc 2>/dev/null || echo 2) + 1) / 2 ))}"
+start_part() { # <name> <command...>
+  local name="$1"; shift
+  while (( $(jobs -rp | wc -l) >= JOBS )); do wait -n || true; done
+  mkdir -p "$PARTS/$name.tmp"
+  { TMPDIR="$PARTS/$name.tmp" "$@" > "$PARTS/$name.log" 2>&1; echo $? > "$PARTS/$name.rc"; } &
+}
+report_part() { # <name> <lines to show, or all>
+  local log="$PARTS/$1.log"
+  if [[ "$(cat "$PARTS/$1.rc" 2>/dev/null)" == 0 ]]; then
+    if [[ "$2" == all ]]; then cat "$log"; else tail -n 8 "$log"; fi
     record_pass
-    grep -qi '^SKIPPED' <<<"$out" && record_skip
+    if grep -qiE "$3" "$log"; then record_skip "$1"; fi
   else
-    printf '%s\n' "$out"
+    if [[ "$2" == all ]]; then cat "$log"; else tail -n 20 "$log"; fi
     record_fail; had_failure=1
+    printf 'FAILED: %s\n' "$1" >&2
   fi
+}
+SUITES=(test-cli test-core test-journey test-modules test-interruptions test-usability test-restore-confirmation)
+for gate in G5 G4 G6 G8 G2 G7 G0 G1 G3; do start_part "$gate" env REPLICANT_BENCH_LATER=1 bash "$HERE/gate.sh" "$gate"; done
+for suite in "${SUITES[@]}"; do start_part "$suite" bash "$HERE/$suite.sh"; done
+wait
+
+section "suites without a phase gate"
+for suite in "${SUITES[@]}"; do
+  echo "--- $suite ---"
+  report_part "$suite" all '^SKIPPED'
 done
 
 section "phase gates G0-G8 (run the remaining suites)"
-for gate in G0 G1 G2 G3 G4 G5 G6 G7 G8; do
-  if out=$(bash "$HERE/gate.sh" "$gate" 2>&1); then
-    printf '%s\n' "$out" | tail -n 8
-    record_pass
-    grep -qi 'skipped' <<<"$out" && record_skip
-  else
-    printf '%s\n' "$out" | tail -n 20
-    record_fail; had_failure=1
-  fi
-done
+for gate in G0 G1 G2 G3 G4 G5 G6 G7 G8; do report_part "$gate" 8 'skipped'; done
 
 section "bench budgets"
 run_step "bench-status" bash "$HERE/bench-status.sh" --check || had_failure=1
+run_step "bench-status-initialized" bash "$HERE/bench-status-initialized.sh" || had_failure=1
 run_step "bench-settings" bash "$HERE/bench-settings.sh" || had_failure=1
 
 section "plugin"

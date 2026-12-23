@@ -29,7 +29,7 @@ fi
 render() {
   local name="$1" status="$2" tab="$3" cards="$4" js="$5"
   SHOT_STATIC=1 STATUS="$status" SHOT_W=720 SHOT_H=1100 \
-    "$HERE/panel-shot.sh" "$TMP/$name.png" "$tab" "$cards" "$js" >/dev/null
+    "$HERE/panel-shot.sh" "$TMP/$name.png" "$tab" "$cards" "$js" >/dev/null &
 }
 
 compare_fixture() {
@@ -51,33 +51,23 @@ compare_fixture() {
   fi
 }
 
+# Each picture is its own shell, so they render together.
 render overview "$FIXTURES/status.json" overview "" ""
-compare_fixture overview
-
 render loading "$FIXTURES/empty.json" overview "" \
   'p.asked = false; p.repoState = { initialized: false, entries: [], categories: [], settings: [], setting_groups: [], machines: [] }'
-compare_fixture loading
-
 render empty "$FIXTURES/empty.json" overview "" ""
-compare_fixture empty
-
 render conflict "$FIXTURES/conflict.json" overview "" ""
-compare_fixture conflict
-
 render locked "$FIXTURES/status.json" configs secrets ""
-compare_fixture locked
-
 render local-only "$FIXTURES/status.json" overview "" \
   'p.lastTitle = "Saved locally"; p.lastOk = true; p.lastCancelled = false; p.lastOutput = "Saved locally, but the push failed.\nRetry: replicant push"'
-compare_fixture local-only
-
 render failure "$FIXTURES/status.json" overview "" \
   'p.lastTitle = "Save"; p.lastOk = false; p.lastCancelled = false; p.lastOutput = "Save failed (exit 1)\nRemote rejected the push"'
-compare_fixture failure
-
 render cancelled "$FIXTURES/status.json" overview "" \
   'p.lastTitle = "Cancelled"; p.lastOk = true; p.lastCancelled = true; p.lastOutput = "Cancelled before the commit"'
-compare_fixture cancelled
+wait
+for name in overview loading empty conflict locked local-only failure cancelled; do
+  compare_fixture "$name"
+done
 
 echo
 if (( fail == 0 )); then printf '\033[32mAll %d screenshot checks passed.\033[0m\n' "$pass"; exit 0
