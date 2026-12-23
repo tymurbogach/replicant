@@ -1,0 +1,234 @@
+# Guide
+
+What the panel does, tab by tab, and the command for each part. The [README](../README.md) has the
+short version, and [SPEC.md](SPEC.md) has the format of the repository.
+
+The commands assume that `replicant` is on your `PATH`. To put it there, run
+`~/.config/omarchy/plugins/io.github.tymurbogach.replicant/bin/replicant link`.
+
+- [Desktop and laptop, one repo](#desktop-and-laptop-one-repo)
+- [A key for secrets](#a-key-for-secrets)
+- [Your list, not somebody else's](#your-list-not-somebody-elses)
+- [Stop saving a file, and get it back](#stop-saving-a-file-and-get-it-back)
+- [Big things are installed, not copied](#big-things-are-installed-not-copied)
+- [How it behaves](#how-it-behaves)
+- [Configure](#configure)
+- [Safety](#safety)
+- [Update](#update)
+- [Move from the old plugin id](#move-from-the-old-plugin-id)
+
+## Desktop and laptop, one repo
+
+Some files describe **the machine**, not you. Every file has a scope, and you set it once. The
+decision lives in the repo, so both machines follow it.
+
+| Scope | What happens |
+| --- | --- |
+| **Shared** | One copy. Every machine saves it and restores it. |
+| **`<profile>`** | One copy for each profile. The desktop and the laptop each keep their own, and neither overwrites the other. |
+| **Off** | Publishes the policy change once. Later saves and restores skip the file, while Git keeps the last saved copy. |
+
+`hypr/monitors.lua` starts profile-scoped: each machine keeps a backup of its own screen layout.
+The package and plugin inventory is recorded for each hostname, so two machines add to the repo
+instead of overwriting each other.
+
+```bash
+replicant profile              # which profile this machine is in
+replicant profile desktop      # put it in another one
+replicant scope hypr/input.lua profile
+replicant policy set --scope off -- hypr/input.lua hypr/hyprlock.conf
+```
+
+## A key for secrets
+
+Secrets are encrypted with age. The first machine creates the shared identity and backs it up
+outside the repo. Each other machine imports that backup: never run `key init` on a second
+machine, because the CLI refuses init over an existing encrypted vault (import instead).
+
+```bash
+replicant key init                                # first machine only
+replicant key export /path/outside/replicant/identity.txt
+replicant key import /path/outside/replicant/identity.txt  # every other machine, before saving secrets
+replicant key status
+replicant key rotate   # re-encrypts every secret to a new identity
+```
+
+The repository holds only the public recipient. The private identity never enters Git, logs,
+status output, backups or journals. A locked vault offers Import in the panel, never Create.
+
+## Your list, not somebody else's
+
+The plugin ships only the paths that any Omarchy machine plausibly has. **Your** own files go into a
+list in your own repo, so they travel to your second machine and stay private.
+
+Panel, **Configs**, **Add files** has two ways in:
+
+- **Suggestions** proposes what is not tracked yet, each with a reason and a **Track** button. It
+  never proposes a symlink, a mise shim, a browser's own state, a file that another plugin
+  installed, or a file identical to Omarchy's default. It marks a file that holds a credential, so
+  that you track it as a secret.
+- **Browse your files** lists any folder, hidden files included, and tracks a file or a whole
+  folder with one click. You can also type or paste a path, and track it as a secret.
+
+Nothing is added until you press a button.
+
+```bash
+replicant suggest                                # the same list, in a terminal
+replicant track ~/.local/bin/my-script
+replicant track ~/.config/nvim/                  # a whole directory
+replicant track ~/.config/gh/hosts.yml --secret  # stored at mode 600, never shown
+```
+
+## Stop saving a file, and get it back
+
+Click a row in **Configs** to open it. It shows where the file and its copy live, who syncs it, and
+every action for it. **Stop tracking** takes one of your own files off the list, and its copy
+leaves the repo. **Forget it** does the same for a file that is gone from this machine.
+
+Git history keeps every copy and every encrypted secret. **Restore**, **Deleted from your repo**
+lists them by the commit that removed them, including vault-only secret deletions. **Bring back**
+puts the copy (or the vault index entry and blob) back in the repo and on this machine, and tracks
+it again. An invalid or incomplete repo reports `initialized:false`, leaves its data untouched,
+and names the missing piece.
+
+```bash
+replicant forget hypr/old.lua        # a file you deleted: its copy goes too
+replicant deleted                    # what left the repo, by commit
+replicant recover <sha> --apply      # bring back what that commit deleted
+```
+
+## Big things are installed, not copied
+
+The eight custom themes on the first machine were **556 MB**, and 400 MB of that was their own `.git`
+directories. So what travels is the URL.
+
+| | Recorded | Put back with |
+| --- | --- | --- |
+| Themes | Name and git origin | `omarchy theme set`. A missing theme: `install-theme <name>` |
+| Plugins | Id, version, origin and method | Settings are copied back. The plugin: `install-plugin <id>` |
+| Packages | For each hostname, official and AUR | Your package manager |
+
+**A restore does not fetch a theme or a plugin.** It names each missing one with its origin. You
+install it with `replicant install-theme <name>`, `replicant install-plugin <id>`,
+or the **Install** button in the panel. An origin holds whatever its owner pushed today, and no
+Omarchy install command takes a commit to pin, so fetching somebody else's code stays your decision.
+
+Before a plugin installs, Replicant says what the Omarchy marketplace checked, and whether the origin
+has moved since. Installing a theme also makes it the active theme.
+
+Panel, **Configs**, **Plugins** lists every plugin: its version, its origin, and where its settings
+live. Most plugins keep their settings in their entry in `shell.json`, which **Desktop & bar** saves.
+A plugin with a settings file of its own, `~/.config/omarchy/<name>.json`, also has a file row.
+
+## How it behaves
+
+- **What your setup loads comes with it.** Every module that `hyprland.lua` requires is saved with
+  it, and so is every plugin's settings file. That includes a plugin that only your other machine has.
+- **Directories, not only files.** `~/.config/nvim/` is one row with a file count. A change anywhere
+  inside it shows up. A `.git` directory inside a tracked tree is never copied.
+- **Change detection that tells the truth.** Every file is compared by content with its copy in
+  your repo. Edit a file and the badge shows it. Put it back and the badge clears by itself.
+- **The badges**, in the words of the panel: **●** unsaved, **↓** to restore, **↑** to push,
+  **✓** saved, **○** default, **⊘** off, **·** not here, **⚠** locked.
+- **It knows which way a change points.** After a `pull`, a file that another machine changed is
+  marked **↓ to restore**, not ● unsaved. So the obvious button never commits over another
+  machine's work.
+- **It says whether a save reached GitHub.** If another machine pushed first, the save says so and
+  tells you to pull.
+- **Settings cover** the lock screen, idle and lid; keyboard, mouse and touchpad; gaps, borders,
+  rounding, opacity, blur, shadows, glow and snapping; the dwindle and master layouts and the
+  group bar; the theme, the bar and the fonts. Units are the ones people use: *10 min*, not *600*.
+- **Lid and sleep** on laptops: what closing the lid does on battery, on AC, and when docked.
+- **Two ways back for every value**: one button to Omarchy's default, one to what your repo has.
+- **Secrets stay secret.** SSH keys and `.env` files are stored at mode 600. Restored secrets
+  and their `.bak.<epoch>` backups stay at mode 600, and a failed permission fix fails the restore.
+  The panel shows a kind, a mode and a count of variables. No value is ever drawn on screen, and the diff refuses to show one.
+- **An undo for the undo.** Every write keeps the version it replaced as `.bak.<epoch>`. The
+  Restore tab lists them and puts one back with a button. Undo is a swap, so it is itself reversible.
+- **Every save names its files.** Open a save under **Recent saves** to see what it touched.
+- **Counts that explain themselves.** Each count on the Overview names its files when you point at
+  it, and a click opens those files in **Configs**.
+- **A preview you can read.** Restore and reset previews open in the panel, in full.
+- **Clear actions.** Editing opens your editor, a diff renders in the panel, and a destructive
+  action confirms in the panel.
+
+## Configure
+
+- **Settings**: panel, **Settings**. A change is written to the real config file, applied, and
+  committed. The CLI does the same with `replicant set <id> <value>`, in the stored unit.
+  Hyprland values live in a managed block at the end of `hypr/input.lua` and
+  `hypr/looknfeel.lua`; everything outside it is left byte-for-byte alone. Float
+  settings accept an exact decimal in a text field. Press Enter or leave the field to apply it.
+- **Scopes and profiles**: open a row in **Configs** and pick **Shared**, your profile, or **Off**.
+  The row shows the change at once. Off publishes that policy once, then future saves skip the file.
+  Git keeps the last saved copy. In a terminal: `scope` and `profile`.
+- **Bar position**: run
+  `omarchy bar move io.github.tymurbogach.replicant --section <left|center|right>`.
+  The bar reloads the saved `shell.json` layout immediately. Updates and shell restarts keep it.
+- **Your own files**: **Add files** in the panel, or `track`, `untrack` and `forget`.
+- **Structured edits**: `shortcut`, `compose` and `bar-layout` rewrite one
+  managed block each (`bindings.lua`, `.XCompose`, `shell.json`). Every
+  mutation prints its preview first and writes only with `--apply`, then
+  saves the owning entry. Unmanaged lines are never touched.
+- **Workspaces and displays**: `workspace` keeps app rules and workspace
+  structure (names, layouts, keep-empty) shared in `hypr/hyprland.lua`, and
+  monitor assignments per-profile in `hypr/monitors.lua`. `display` sets
+  mode, scale, rotation, position, mirror, VRR and HDR after checking what
+  the connected monitor offers. `desc:` serials never print.
+- **Missing software**: panel, **Restore**, lists the packages of the
+  newest-saved machine that are missing here, official and AUR separately.
+  One Install button opens a visible terminal for the shown `omarchy pkg add`
+  command. The CLI keeps an explicit source with `replicant reconcile` and
+  `replicant reconcile install <pkg...> [--aur] [--from <machine>] --apply`.
+  Nothing is ever removed, and base and ignored packages are never proposed.
+- **A key for the panel**: bind `omarchy shell replicant toggle` in `~/.config/hypr/bindings.lua`.
+  `omarchy shell replicant tab settings` opens the panel on one tab.
+- **The command line**: the panel does not need it. To put `replicant` on your `PATH`, run
+  `replicant link`. `unlink` takes it off again.
+
+## Safety
+
+Preview-first commands print their plan and write only with `--apply` (dry run by default):
+`restore`, `recover`, `apply`, `shortcut`/`compose`/`bar-layout`/`workspace`/`display` mutations,
+`reconcile install`, `reset-all`, and `purge`. `--dry-run` always wins over `--apply`.
+
+Immediate commands write at once through a transaction, backup, or explicit consent (no `--apply`):
+`set`, `save`, `save-file`, `scope`, `policy`, `bulk` (with `--yes`), `track`/`untrack`/`forget`,
+`restore-file`, `reset`, `key init`/`import`/`rotate`, `install-theme` (fetches at once; panel asks first)
+and `install-plugin` (needs `--revision <sha> --yes`; panel asks first and shows marketplace checks). A restore that copies files but cannot apply them (failed
+`hyprctl reload` or config errors) fails loudly: the files and their `.bak.<epoch>` backups
+remain, and the message names the apply to run yourself.
+
+Every file that Replicant overwrites is kept as `<file>.bak.<epoch>` (secrets and their backups
+stay at mode 600). Nothing outside `$HOME` is written without a word: you get the exact
+`sudo` command. Keys live in `~/.local/share/replicant/keys/identity.txt` (mode 600, directory
+700). Journals live in `~/.local/share/replicant/transactions/` and are removed on success; a
+failed push keeps the commit with its journal for retry. Caches in `~/.local/share/replicant/cache/`
+hold no secret content. `purge` previews by default and keeps the repo and the keys for recovery.
+`purge --repo` deletes both, so export the key first. Your data repo is **private and yours**. This repo holds only the plugin's code.
+
+## Update
+
+If the configured origin has a newer version, the panel header shows **Update to** and the version.
+The button lists the changes, installs the version with `omarchy plugin update`, and restarts the shell.
+The panel checks the configured origin at most every six hours. Click the version to check at once.
+The panel reports a local origin and warns if local commits prevent an update.
+
+```bash
+replicant update-check    # what is new, if anything
+replicant update          # asks, then updates; --restart restarts the shell
+```
+
+## Move from the old plugin id
+
+The plugin was once `io.github.tymurbogach.omarchy-replicant`. Remove the old one first, keep your local data, then add
+the new one:
+
+```bash
+omarchy plugin remove io.github.tymurbogach.omarchy-replicant
+mv ~/.local/share/omarchy-replicant ~/.local/share/replicant
+omarchy plugin add https://github.com/tymurbogach/replicant --enable
+```
+
+Your private data repo on GitHub is untouched. Moving the folder keeps your key
+(`keys/identity.txt`) and caches, so no key import is needed.

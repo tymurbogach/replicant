@@ -18,7 +18,33 @@ mkdir -p "$W/bin"
 for tool in omarchy hyprctl systemctl systemd-inhibit gh omarchy-hw-laptop omarchy-theme-list fc-list; do
   printf '#!/bin/sh\nexit 1\n' > "$W/bin/$tool"
 done
-printf '#!/bin/sh\n[ "$1" = reload ]\n' > "$W/bin/hyprctl"
+# A Hyprland that holds the default of every setting, so the switches are live.
+# shellcheck disable=SC2016
+HOME="$W" OMARCHY_REPLICANT_HOME="$W/none" bash -c 'source "$1" 2>/dev/null
+  for entry in "${SETTINGS[@]}"; do IFS="|" read -ra f <<<"$entry"
+    [[ "${f[4]}" == lua-* && -n "${f[3]}" ]] && printf "%s\t%s\t%s\n" "${f[3]}" "${f[4]#lua-}" "${f[12]:-}"; done; true' \
+  _ "$HERE/../bin/replicant-core.sh" > "$W/options.tsv"
+printf '%s\n' input:repeat_rate:40 input:repeat_delay:250 input:kb_layout:us input:numlock_by_default:true \
+  input:touchpad:natural_scroll:true input:touchpad:tap-to-click:true input:touchpad:disable_while_typing:true \
+  input:touchpad:scroll_factor:0.8 input:touchpad:clickfinger_behavior:true decoration:rounding:8 |
+  awk 'NR == FNR { v = $0; sub(/.*:/, "", v); k = $0; sub(/:[^:]*$/, "", k); set[k] = v; next }
+    BEGIN { OFS = "\t" } { split($0, f, "\t"); print f[1], f[2], (f[1] in set ? set[f[1]] : f[3]) }' - "$W/options.tsv" > "$W/o"
+mv "$W/o" "$W/options.tsv"
+cat > "$W/bin/hyprctl" <<SH
+#!/bin/sh
+case "\$1" in
+  reload) exit 0 ;;
+  configerrors) echo "no errors" ;;
+  --batch) printf '%s\n' "\$2" | tr ';' '\n' | awk -F'\t' '
+      NR == FNR { type[\$1] = \$2; value[\$1] = \$3; next }
+      { gsub(/^ *j\/getoption | *\$/, "") } !(\$0 in type) { next }
+      type[\$0] == "bool" { printf "{\"option\":\"%s\",\"bool\":%s}\n", \$0, value[\$0] == "true" ? "true" : "false"; next }
+      type[\$0] == "int" { printf "{\"option\":\"%s\",\"int\":%d}\n", \$0, value[\$0]; next }
+      type[\$0] == "float" { printf "{\"option\":\"%s\",\"float\":%f}\n", \$0, value[\$0]; next }
+      { printf "{\"option\":\"%s\",\"str\":\"%s\"}\n", \$0, value[\$0] }' "$W/options.tsv" - ;;
+  *) exit 1 ;;
+esac
+SH
 cat > "$W/bin/pacman" <<'SH'
 #!/bin/sh
 case "$1 ${PACMAN_SET:-}" in

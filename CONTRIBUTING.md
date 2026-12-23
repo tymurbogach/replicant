@@ -20,5 +20,14 @@ bump. The version must strictly increase and never repeat or go down.
 changes without a higher version. The panel offers updates by comparing
 versions, so a change without a version bump never reaches the user.
 
+`run-all.sh` runs the independent parts at the same time. Set
+`REPLICANT_TEST_JOBS` to change how many. To check one phase, run
+`./tests/gate.sh G0` to `G8`.
+
+To draw `preview.png` and `docs/images/` again, run `./tests/make-pictures.sh`.
+It builds invented machines, so no picture shows a real setup. When a change
+to the panel is intended, run `UPDATE_GOLDEN=1 ./tests/test-g7-screenshots.sh`
+and look at each new reference picture before you commit it.
+
 Keep user-facing text in English. Keep commands safe by default. A command
 that overwrites live files must provide a dry run and backups.

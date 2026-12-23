@@ -1,28 +1,59 @@
-# Get started
+# First-time setup
 
-Install Replicant first:
+You need Omarchy 4, a GitHub account, and three tools:
 
 ```sh
+omarchy pkg add github-cli jq age
+gh auth login
 omarchy plugin add https://github.com/tymurbogach/replicant --enable
 ```
 
-Open Replicant from the bar. The first screen provides **Create private repo**
-and **Clone existing**. You do not need the terminal for normal setup.
+The commands below assume that `replicant` is on your `PATH`. To put it there, run
+`~/.config/omarchy/plugins/io.github.tymurbogach.replicant/bin/replicant link`.
 
-Run `replicant create --push` on the first machine. The command creates
-or uses a private GitHub repository, initializes the local copy, and pushes the
-first commit. Setup requires explicit PRIVATE visibility: an unknown,
-empty, or non-private result stops before any local change. Check
-`gh auth login` and the network, then retry.
+## The first machine
 
-Run `replicant clone <url>` on each other machine. The remote must hold
-a complete Replicant repository. If it is empty, return to the first machine
-and use Create.
+1. Click the Replicant icon in your bar.
+2. Press **Create private repo**. Choose a name, and SSH or HTTPS.
+3. Press **Create encryption key**. It encrypts your SSH keys and `.env` files.
+4. Press **Save to GitHub**.
+5. Export the key to a place outside the repo, such as a password manager or a USB drive:
 
-Run `replicant key init` on the first machine before you save secrets. On every other
-machine, run `replicant key import <source>` instead (init is refused over an existing
-vault). Run `replicant save --all --auto` to save configuration. Review a restore with
-`replicant restore --dry-run` before you apply it. The examples below assume `replicant`
-is on your `PATH` (`$P/bin/replicant link` puts it there); otherwise prefix them with
-`$P/bin/replicant` where `$P` is the plugin directory from the Second-machine section
-of the README.
+   ```sh
+   replicant key export /path/to/identity.txt
+   ```
+
+> [!WARNING]
+> Keep that export. It is the only way to read your secrets on another machine, or after a
+> reinstall.
+
+Setup needs GitHub to answer that the repo is **private**. Any other answer stops it before it
+changes anything on this machine. Check `gh auth login` and the network, then try again.
+
+In a terminal, the same steps are `replicant create --push`, `replicant key init` and
+`replicant save --all --auto`.
+
+## Every other machine
+
+1. Install the plugin, and click its icon.
+2. Press **Clone existing** and give the address of your repo.
+3. Import the key. Do not create a second one: Replicant refuses it, because two keys cannot read
+   one vault.
+
+   ```sh
+   replicant key import /path/to/identity.txt
+   ```
+
+4. Open **Restore** and press **Preview**. It shows each change and writes nothing.
+5. Press **Restore everything**, or restore one area.
+
+The remote must hold a complete Replicant repo. If it is empty, go back to the first machine and
+create it there.
+
+In a terminal, the same steps are `replicant clone <url>`, `replicant key import <file>`,
+`replicant restore` for the preview, and `replicant restore --apply`.
+
+## Next
+
+Open a file in **Configs** to choose who syncs it. Set `hypr/monitors.lua` and anything else that
+describes one machine to its profile. The [guide](guide.md) explains the rest.

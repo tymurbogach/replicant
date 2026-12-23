@@ -1,0 +1,34 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; margin: 0 }
+  body {
+    width: 1600px; height: 800px; overflow: hidden; position: relative;
+    font-family: "JetBrainsMono Nerd Font", monospace; color: #c0caf5;
+    background:
+      radial-gradient(900px 620px at 78% 30%, #7aa2f744, transparent 70%),
+      radial-gradient(760px 560px at 8% 100%, #bb9af733, transparent 70%),
+      #13141c;
+  }
+  .words { position: absolute; left: 72px; top: 0; height: 100%; width: 560px;
+           display: flex; flex-direction: column; justify-content: center }
+  h1 { font-size: 88px; letter-spacing: -4px; line-height: 1; color: #fff }
+  h2 { font-size: 34px; line-height: 1.3; font-weight: 500; margin: 26px 0 36px; color: #a9b8ef }
+  li { list-style: none; font-size: 23px; line-height: 1; margin: 0 0 20px; display: flex; gap: 16px }
+  ul { padding: 0 } li b { color: #7aa2f7; width: 26px; text-align: center }
+  img { position: absolute; width: 580px; box-shadow: 0 30px 80px #000c }
+  .back { left: 1090px; top: 120px; filter: brightness(.72) }
+  .front { left: 680px; top: 52px }
+</style>
+<div class="words">
+  <h1>Replicant</h1>
+  <h2>Your Omarchy setup,<br>on every machine.</h2>
+  <ul>
+    <li><b>󰊢</b>One private repo of your own</li>
+    <li><b>󰌢</b>Desktop and laptop, no clashes</li>
+    <li><b>󰌋</b>Secrets encrypted with age</li>
+    <li><b>󰑓</b>A real restore, with an undo</li>
+  </ul>
+</div>
+<img class="back" src="settings.png">
+<img class="front" src="overview.png">
