@@ -146,7 +146,7 @@ read_profile_map() {
     [[ -f "$f" ]] || continue
     id=$(basename "$f" .json)
     prof=$(jq -r '.profile // empty' "$f" 2>/dev/null || true)
-    [[ -n "$prof" ]] || continue
+    valid_profile_name "$prof" || continue
     printf '%s = %s\n' "$id" "$prof"
   done
   return 0
@@ -197,9 +197,9 @@ profile_report() {
 core_profile_set() {
   require_ready_schema || return 1
   local want="$1"
-  [[ "$want" =~ ^[a-z0-9][a-z0-9_-]{0,31}$ ]] || {
+  valid_profile_name "$want" || {
     echo "profile: use lowercase letters, digits, '-' or '_' (max 32)" >&2; return 1; }
-  ensure_repo_layout
+  ensure_repo_layout || return 1
   require_valid_entries || return 1
   local dir="$REPO_DIR/.replicant/machines"
   mkdir -p "$dir"
@@ -326,7 +326,7 @@ print_lines() { (( $# )) || return 0; printf '%s\n' "$@"; }
 move_repo_copy() {
   local from="${1%/}" to="${2%/}" aside=""
   [[ -e "$from" ]] || return 0
-  case "$to/" in "$REPO_DIR"/*) ;; *) echo "refusing to move outside the repo: $to" >&2; return 1 ;; esac
+  repo_dest_ok "$from" && repo_dest_ok "$to" || return 1
   mkdir -p "$(dirname "$to")"
   if [[ -e "$to" ]]; then
     aside="$to.__prev.$$"

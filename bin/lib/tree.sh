@@ -141,16 +141,39 @@ tree_diff_summary() {
   for f in ${del[@]+"${del[@]}"}; do echo "  · $f (left alone)"; done | head -n 10
 }
 
+# repo_dest_ok <path>: true when a write to this path stays in the repo. The
+# path is inside the repo by name, has no `..`, and no part of it below the
+# repo is a symbolic link, so it resolves to where it says. Every copy, move
+# and removal in the repo asks first: outside it, Git keeps no old version.
+repo_dest_ok() {
+  local path="${1%/}" cur="$REPO_DIR" rest part
+  if [[ "$path" != "$REPO_DIR"/* ]]; then
+    echo "refusing to write outside the repo: $path" >&2
+    return 1
+  fi
+  rest="${path#"$REPO_DIR"/}/"
+  while [[ -n "$rest" ]]; do
+    part="${rest%%/*}"; rest="${rest#*/}"
+    cur+="/$part"
+    if [[ "$part" == ".." || -L "$cur" ]]; then
+      echo "refusing to write through ${cur#"$REPO_DIR"/}: it leads outside the place it names" >&2
+      return 1
+    fi
+  done
+  return 0
+}
+
 # copy_tree_into_repo <src-dir> <dst-dir> — mirror one tree into the repo, in
 # both directions: a file deleted on the machine goes from the repo too, or a
 # tracked directory would only ever grow. The destination is required to be
 # inside the repo, because this is the one place the plugin removes a tree.
 copy_tree_into_repo() {
   local src="${1%/}" dst="${2%/}" f
-  case "$dst/" in "$REPO_DIR"/*) ;; *) echo "refusing to mirror outside the repo: $dst" >&2; return 1 ;; esac
+  repo_dest_ok "$dst" || return 1
   mkdir -p "$dst"
   while IFS= read -r f; do
     [[ -n "$f" ]] || continue
+    repo_dest_ok "$dst/$f" || return 1
     mkdir -p "$dst/$(dirname "$f")"
     cp -f "$src/$f" "$dst/$f"
   done < <(tree_files "$src")
@@ -158,7 +181,9 @@ copy_tree_into_repo() {
   local keep; keep=$(tree_files "$src")
   while IFS= read -r f; do
     [[ -n "$f" ]] || continue
-    grep -qxF "$f" <<<"$keep" || rm -f -- "$dst/$f"
+    grep -qxF "$f" <<<"$keep" && continue
+    repo_dest_ok "$dst/$f" || return 1
+    rm -f -- "$dst/$f"
   done < <(tree_files "$dst")
   find "$dst" -mindepth 1 -type d -empty -delete 2>/dev/null || true
   tree_files_invalidate "$src" "$dst"

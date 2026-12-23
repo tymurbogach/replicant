@@ -425,6 +425,24 @@ from: git clone -c core.hooksPath="$HOOKS_DIR" --
 to: git clone --
 why: a clone runs no hook from the backup
 ---
+file: bin/lib/schema.sh
+suite: test-contain.sh
+from:   [[ -z "$found" ]] && return 0
+to:   return 0
+why: a repo that holds a link is refused
+---
+file: bin/lib/tree.sh
+suite: test-contain.sh
+from: if [[ "$part" == ".." || -L "$cur" ]]; then
+to: if [[ "$part" == ".." ]]; then
+why: a write in the repo never follows a link
+---
+file: bin/lib/schema.sh
+suite: test-contain.sh
+from:   ! valid_profile_name "$name" || printf '%s\n' "$name"
+to:   printf '%s\n' "$name"
+why: a profile name from the repo cannot be a path
+---
 file: bin/replicant-core.sh
 suite: test-bootstrap.sh
 from: repo_trust_hooks "$REPO_DIR" || exit 1

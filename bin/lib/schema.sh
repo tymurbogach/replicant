@@ -71,7 +71,26 @@ validate_entries() {
 load_entries() { local file="${1:-$REPO_DIR/.replicant/entries.json}"; validate_entries "$file" && jq -r 'to_entries | sort_by(.key)[] | [.key, .value.path, .value.kind, .value.scope, .value.source] | @tsv' "$file"; }
 require_valid_entries() { (( ENTRIES_VALID )) && return 0; validate_entries || return 1; ENTRIES_VALID=1; }
 
+# repo_refuse_links: fail if the repo holds a symbolic link, or a file name
+# with a line break. Replicant writes neither. A link would lead a copy, a
+# prune or a restore outside the repo, where Git cannot bring a file back. A
+# line break would split one path in two.
+repo_refuse_links() {
+  local found
+  found=$(LC_ALL=C find -H "$REPO_DIR" -name .git -prune -o \( -type l -o -name $'*\n*' \) -print -quit 2>/dev/null)
+  [[ -z "$found" ]] && return 0
+  found="${found#"$REPO_DIR"/}"
+  if [[ "$found" == *$'\n'* ]]; then
+    printf 'schema: a file name in the repo has a line break: %q\n' "$found" >&2
+  else
+    printf 'schema: the repo holds a symbolic link, and a backup never does: %q\n' "$found" >&2
+  fi
+  printf 'look at it, then remove it: %s\n' "$(shell_words git -C "$REPO_DIR" rm --cached -- "$found") && $(shell_words rm -- "$REPO_DIR/$found")" >&2
+  return 1
+}
+
 require_ready_schema() {
+  repo_refuse_links || return 1
   _schema_marker_valid || return 1
   [[ -d "$REPO_DIR/vault/blobs" ]] || { echo 'schema: vault/blobs is missing' >&2; return 1; }
   [[ -d "$REPO_DIR/.replicant/machines" ]] || { echo 'schema: machine records are missing' >&2; return 1; }
@@ -132,4 +151,12 @@ machine_metadata_write() { local id="${1:-$MACHINE}" dir="$REPO_DIR/.replicant/m
 # make that fallback dead code, and two same-chassis machines would end up
 # sharing one profile tree.
 refresh_machine_metadata() { local id="${1:-$MACHINE}"; [[ -f "$REPO_DIR/.replicant/machines/$id.json" ]] || return 0; machine_metadata_write "$id"; }
-machine_profile() { local id="${1:-$MACHINE}"; validate_machine_id "$id" || return 1; jq -r '.profile // empty' "$REPO_DIR/.replicant/machines/$id.json" 2>/dev/null || true; }
+# valid_profile_name: a profile is one directory name in the repo. The machine
+# record that holds it came from the repo, so it is checked when it is read.
+valid_profile_name() { [[ "${1:-}" =~ ^[a-z0-9][a-z0-9_-]{0,31}$ ]]; }
+machine_profile() {
+  local id="${1:-$MACHINE}" name
+  validate_machine_id "$id" || return 1
+  name=$(jq -r '.profile // empty' "$REPO_DIR/.replicant/machines/$id.json" 2>/dev/null || true)
+  ! valid_profile_name "$name" || printf '%s\n' "$name"
+}

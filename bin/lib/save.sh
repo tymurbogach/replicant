@@ -153,6 +153,7 @@ snapshot_one() {
     printf 'vault/index.age\n'
     return 0
   fi
+  repo_dest_ok "$repo" || return 1
   if [[ "$kind" == "dir" ]]; then
     [[ -d "${live%/}" ]] || { echo "${live%/} does not exist on this machine" >&2; return 1; }
     copy_tree_into_repo "$live" "$repo" || return 1
@@ -517,7 +518,7 @@ core_init() {
   else
     require_ready_schema || return 1
   fi
-  ensure_repo_layout
+  ensure_repo_layout || return 1
   core_backup || return 1
   git -C "$REPO_DIR" add -A
   if git -C "$REPO_DIR" diff --cached --quiet; then

@@ -4,6 +4,8 @@
 # functions and data and runs nothing. Other modules read its data.
 
 ensure_repo_layout() {
+  # Before the first write below, and not only in the format check.
+  [[ ! -e "$REPO_DIR/.git" ]] || repo_refuse_links || return 1
   mkdir -p "$CONFIG_DIR" "$STATE_DIR" "$TEMPLATES_DIR"
   # A repo with inventory flat in state/ has it moved under this machine's
   # name rather than leaving two shapes to support forever; git records the

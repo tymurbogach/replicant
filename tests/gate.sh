@@ -225,7 +225,8 @@ gate_g4() {
   suites test-transaction "transaction suite passes" "transaction suite fails" \
     test-save "save suite still passes" "save suite fails" \
     test-bulk "bulk suite still passes" "bulk suite fails" \
-    test-push "every push goes to one confirmed private repo" "push destination suite fails"
+    test-push "every push goes to one confirmed private repo" "push destination suite fails" \
+    test-contain "no command writes outside the repo" "containment suite fails"
 }
 gate_g5() {
   section "G5 status, bulk and settings gate"

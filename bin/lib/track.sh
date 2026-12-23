@@ -138,7 +138,9 @@ untrack_entry() {
   [[ "$(cut -f4 <<<"$rec")" == user ]] || { echo "untrack: $rel is not in your list" >&2; return 1; }
   entries_remove "$rel" || return 1
   copy=$(repo_copy_for_rel "$rel")
-  [[ -e "$copy" ]] && rm -rf -- "$copy"
+  [[ -e "$copy" ]] || return 0
+  repo_dest_ok "$copy" || return 1
+  rm -rf -- "$copy"
   return 0
 }
 
@@ -170,6 +172,7 @@ core_forget() {
   fi
   copy=$(repo_copy_for_rel "$rel")
   [[ -e "${copy%/}" ]] || { echo "forget: $rel has no copy in your repo, so there is nothing to forget" >&2; return 1; }
+  repo_dest_ok "$copy" || return 1
   rm -rf -- "${copy%/}"
   briefcache_invalidate
   echo "$rel is gone from your repo too. Git history keeps it: 'recover' brings it back" >&2

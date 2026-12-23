@@ -14,7 +14,7 @@ core_backup() {
   # here without `local` leaked into the caller: src, rel, entry and twelve more.
   local entry src rel dst f d copied=0 missing=0 scopied=0 known name \
         base_omarchy other_omarchy NOISE SCAN
-  ensure_repo_layout
+  ensure_repo_layout || return 1
   # Before anything is copied, because it decides WHERE profile-scoped copies
   # go. Called here and not from ensure_repo_layout, which core_profile_set
   # calls itself.
@@ -60,13 +60,14 @@ core_backup() {
     fi
     if is_dir_entry "$rel"; then
       if [[ -d "${src%/}" ]]; then
-        copy_tree_into_repo "$src" "$dst"
+        copy_tree_into_repo "$src" "$dst" || return 1
         ((copied++)) || true
       else
         echo "  · missing: ${src/#$HOME/\~}" >&2
         ((missing++)) || true
       fi
     elif [[ -f $src ]]; then
+      repo_dest_ok "$dst" || return 1
       mkdir -p "$(dirname "$dst")"
       cp -f "$src" "$dst"
       ((copied++)) || true
@@ -118,6 +119,7 @@ core_backup() {
   # it would delete the other machine's only backup on our next save.
   local -a sweep=("$CONFIG_DIR")
   [[ -d "$REPO_DIR/profiles/$(current_profile)/config" ]] && sweep+=("$REPO_DIR/profiles/$(current_profile)/config")
+  for f in "${sweep[@]}"; do repo_dest_ok "$f" || return 1; done
   while IFS= read -r -d '' f; do
     found=0
     for e in "${expected[@]}"; do
@@ -136,6 +138,7 @@ core_backup() {
     candrel="${candrel#"$REPO_DIR/profiles/$(current_profile)/config/"}"
     candrel="${candrel#"$CONFIG_DIR/"}"
     is_excluded "$(owning_rel "$candrel")" && continue
+    repo_dest_ok "$f" || return 1
     rm -f -- "$f"
     echo "  · no longer tracked, removed from the repo: ${f#"$REPO_DIR"/}" >&2
     pruned=$((pruned+1))
@@ -164,6 +167,7 @@ core_backup() {
       # under set -e and ended the whole backup. Name it and go on.
       echo "  · ${src/#$HOME/\~} is readable by root only. To save it: $(shell_words sudo install -D -m600 -o "$(id -un)" -g "$(id -gn)" "$src" "$dst")" >&2
     elif [[ -f $src ]]; then
+      repo_dest_ok "$dst" || return 1
       install -d -m 700 "$(dirname "$dst")" 2>/dev/null || mkdir -p "$(dirname "$dst")"
       install -m 600 "$src" "$dst"
       ((scopied++)) || true

@@ -256,7 +256,7 @@ vault_index_validate() {
     def need(c; msg): if c then . else error(msg) end;
     .secrets | to_entries | sort_by(.value.id) | .[]
     | .value as $e
-    | need(($e.id | type) == "string" and ($e.id | test("^[A-Za-z0-9._/\\-]+$")); "bad id \($e.id)")
+    | need(($e.id | type) == "string" and ($e.id | test("^[A-Za-z0-9._/\\-]+$")) and ($e.id | test("(^|/)\\.\\.(/|$)") | not); "bad id \($e.id)")
     | need(($e.scope | type) == "string" and ($e.scope == "shared" or $e.scope == "profile" or $e.scope == "off"); "bad scope for \($e.id)")
     | need(($e.blob | type) == "string" and ($e.blob | test("^[0-9a-f]{32}$")); "bad blob for \($e.id)")
     | need((($e.path | type) == "string" and ($e.path | startswith("/")) and (($e.path | test("[\u0000-\u001f\u007f]|(^|/)\\.\\.(/|$)")) | not)); "bad path for \($e.id)")
@@ -873,6 +873,7 @@ key_import() {
   local src="$1" idf recf mine rec
   [[ -n "$src" && -f "$src" ]] || { printf 'key: usage: key import <source> (a file holding the shared identity)\n' >&2; return 1; }
   crypto_require_age || return 1
+  repo_refuse_links || return 1
   mine=$(age-keygen -y "$src" 2>/dev/null || true)
   [[ "$mine" == age1* ]] || { printf 'key: %s is not a valid age identity\n' "$src" >&2; return 1; }
   recf=$(vault_recipient_file)
@@ -964,6 +965,7 @@ key_remediation() {
 # compromised key needs a new clean repository instead.
 key_rotate() {
   crypto_require_keygen_pq || return 1
+  require_ready_schema || return 1
   vault_identity_ok || return 1
   local idx old_idf new_idf new_rec work new_blobs
   idx=$(vault_index_decrypt) || return 1

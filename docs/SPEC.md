@@ -42,6 +42,11 @@ at `bin/hooks/` in the plugin, which scans every commit for credentials. Clone
 sets it before the first checkout, and every command checks it. A command
 stops if it cannot set it.
 
+A repo holds no symbolic link and no file name with a line break. Replicant
+writes neither, and it refuses a repo that has one. Every copy, move and
+removal in the repo also checks its own path, so a write never leaves the
+repo. A profile name that comes from the repo is one directory name.
+
 A scope of `off` publishes the policy once. Later saves and restores skip
 the file, while Git keeps the last saved copy.
 

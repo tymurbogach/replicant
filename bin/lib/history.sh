@@ -222,7 +222,7 @@ recover_vault() {
     obj=$(jq -c --arg id "$id" '.secrets[] | select(.id == $id)' <<<"$parent_idx" 2>/dev/null || true)
     [[ -n "$obj" ]] || continue
     blob=$(jq -r '.blob // empty' <<<"$obj" 2>/dev/null || true)
-    if [[ -n "$blob" ]]; then
+    if [[ "$blob" =~ ^[0-9a-f]{32}$ ]]; then
       mkdir -p -- "$(vault_blobs_dir)" 2>/dev/null || true
       if [[ ! -f "$(vault_blobs_dir)/$blob.age" ]]; then
         git -C "$REPO_DIR" show "$sha^:vault/blobs/$blob.age" > "$(vault_blobs_dir)/$blob.age" 2>/dev/null || {
@@ -296,6 +296,10 @@ core_recover() {
     fi
   done
   if (( ${#checkout_paths[@]} )); then
+    if git -C "$REPO_DIR" ls-tree -r "$sha^" -- "${checkout_paths[@]}" | grep -q '^120000 '; then
+      echo "recover: ${sha:0:7} removed a symbolic link, and a backup never holds one" >&2
+      return 1
+    fi
     git -C "$REPO_DIR" checkout -q "$sha^" -- "${checkout_paths[@]}" || { echo "recover: git could not restore the copies" >&2; return 1; }
   fi
   RECOVERED=("${files[@]}")
