@@ -267,6 +267,62 @@ check_contains "…with a recovery command" "clone" "$out"
 check_false "…leaving no repo directory" test -e "$REPO_DIR"
 check_true "…and no staging directory" no_staging_left
 
+section "hooks inside a backup never run"
+# A backup is data that another machine wrote. Each hook here leaves a mark if
+# Git runs it. The list covers clone, pull, worktree, commit, merge and push.
+hooksrc="$TMP/hooksrc"; ran="$TMP/hooks-ran"; : > "$ran"
+cp -a "$v3src" "$hooksrc"
+mkdir -p "$hooksrc/.githooks"
+for h in pre-commit prepare-commit-msg commit-msg post-commit post-checkout post-merge \
+         pre-merge-commit pre-rebase post-rewrite post-index-change reference-transaction pre-push; do
+  printf '#!/bin/sh\necho %s >> "%s"\n' "$h" "$ran" > "$hooksrc/.githooks/$h"
+  chmod +x "$hooksrc/.githooks/$h"
+done
+git -C "$hooksrc" add -A 2>/dev/null
+git -C "$hooksrc" commit -qm hooks 2>/dev/null
+# exercise_repo: one pull, one linked worktree and one commit in the data repo.
+exercise_repo() {
+  git -C "$hooksrc" commit -q --allow-empty -m next 2>/dev/null
+  bash -c 'source "$1"; repo_pull' _ "$CORE" >/dev/null 2>&1
+  bash -c 'source "$1"; git -C "$REPO_DIR" worktree add --detach -- "$2" HEAD &&
+    git -C "$REPO_DIR" worktree remove --force -- "$2"' _ "$CORE" "$TMP/hook-wt" >/dev/null 2>&1
+  printf '%s\n' "$1" > "$REPO_DIR/$1"
+  bash -c 'source "$1"; git -C "$REPO_DIR" add -A && git -C "$REPO_DIR" -c user.name=T -c user.email=t@example.com commit -qm "$2"' \
+    _ "$CORE" "$1" >/dev/null 2>&1
+}
+rm -rf -- "$REPO_DIR"
+# A relative hooks path in the user's own Git settings reaches into the clone.
+git config --global core.hooksPath .githooks
+out=$(repo_clone "$hooksrc" 2>&1); rc=$?
+git config --global --unset core.hooksPath
+check "a backup that carries hooks still clones" "0" "$rc"
+check "…and the clone runs none of them" "" "$(sort -u "$ran")"
+check "…and Git uses the hooks of the plugin" "$(cd "$HERE/.." && pwd)/bin/hooks" "$(repo_hooks_path)"
+exercise_repo after-clone
+check "a pull, a worktree and a commit run none of them" "" "$(sort -u "$ran")"
+check "…and the commit landed" "after-clone" "$(git -C "$REPO_DIR" log -1 --format=%s)"
+# Releases up to 0.44.2 pointed Git at the hooks in the backup.
+: > "$ran"
+git -C "$REPO_DIR" config core.hooksPath .githooks
+exercise_repo after-update
+check "a repo from an older release stops running them" "" "$(sort -u "$ran")"
+check "…and the commit landed too" "after-update" "$(git -C "$REPO_DIR" log -1 --format=%s)"
+P_GH="gh""p_"
+printf 'token = %sabcdefghijklmnopqrstuvwxyz0123456789\n' "$P_GH" > "$REPO_DIR/leak.conf"
+git -C "$REPO_DIR" add leak.conf
+check_false "the hook of the plugin still blocks a token" \
+  git -C "$REPO_DIR" -c user.name=T -c user.email=t@example.com commit -qm leak
+check "a new repo gets no hook file of its own" "" \
+  "$(rm -rf -- "$REPO_DIR"; core_init >/dev/null 2>&1; git -C "$REPO_DIR" ls-files .githooks; ls -d "$REPO_DIR/.githooks" 2>/dev/null)"
+check "…and uses the hooks of the plugin" "$(cd "$HERE/.." && pwd)/bin/hooks" "$(repo_hooks_path)"
+# Git settings that cannot be written leave the hooks path as it was. Nothing
+# may run in that repo until it is corrected.
+git -C "$REPO_DIR" config core.hooksPath .githooks
+: > "$REPO_DIR/.git/config.lock"
+check_false "a hooks path that cannot be corrected stops the command" \
+  bash -c 'source "$1"' _ "$CORE"
+rm -f -- "$REPO_DIR/.git/config.lock"
+
 section "clone refuses an incomplete vault"
 incomplete="$TMP/v3incomplete"
 git init -q -b main "$incomplete" 2>/dev/null

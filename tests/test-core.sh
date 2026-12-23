@@ -1212,16 +1212,13 @@ check_contains "…and says what to do instead" "narrower directory" "$out"
 check_false "…and is not tracked" is_tracked_path "$HOME/.config/huge/f1.conf"
 rm -rf "$HOME/.config/huge"
 
-section "the hook runs the plugin's scanner"
-# The hook used to run a copy kept in the repo, seeded once and never
-# refreshed: a repo created in June still checked for the credential shapes
-# the plugin knew about then. The hook names the plugin's scanner, so teaching
-# the plugin a new shape reaches everybody with the next plugin update.
+section "the hook is the plugin's, and so is its scanner"
+# The hook and the scanner used to be copies kept in the repo. A backup is
+# data, so the repo points at the hook of the plugin. Teaching the plugin a new
+# credential shape reaches everybody with the next plugin update.
 ensure_repo_layout >/dev/null 2>&1
-check_contains "the hook names the plugin scanner" "$PLUGIN_DIR/bin/scan-secrets.sh" \
-  "$(precommit_hook_text)"
-check "…and stays executable" "1" \
-  "$(test -x "$GITHOOKS_DIR/pre-commit" && echo 1 || echo 0)"
+check "the repo points at the hooks of the plugin" "$PLUGIN_DIR/bin/hooks" "$(repo_hooks_path)"
+check_true "…and the hook is executable" test -x "$HOOKS_DIR/pre-commit"
 
 section "a token in a file kept per profile is caught at backup time"
 # The backup scan covered config/ and state/ only. A file kept per profile is
@@ -1237,24 +1234,20 @@ if (( had_mon )); then cp "$TMP/monitors.keep" "$mon"; else rm -f "$mon"; fi
 rm -f "$(repo_path_for hypr/monitors.lua)"
 core_backup >/dev/null 2>&1
 
-section "the pre-commit hook keeps up with the plugin and fails closed"
-# The hook exits 0 when it cannot find the scanner, and the scanner is the
-# last check between a token and GitHub. Point the template at a plugin dir
-# with no scanner and run it against a scratch repo: it must refuse the
-# commit and name the missing scanner.
-fakeplugin="$TMP/no-scanner-plugin"; mkdir -p "$fakeplugin/bin"
-( PLUGIN_DIR="$fakeplugin" precommit_hook_text > "$TMP/hook-probe.sh" )
-chmod +x "$TMP/hook-probe.sh"
+section "the pre-commit hook fails closed"
+# The scanner is the last check between a token and GitHub. Run the hook from a
+# plugin directory that has no scanner: it must refuse the commit and say why.
+fakeplugin="$TMP/no-scanner-plugin"; mkdir -p "$fakeplugin/bin/hooks"
+cp "$HOOKS_DIR/pre-commit" "$fakeplugin/bin/hooks/pre-commit"
 proberepo="$TMP/hookprobe"; git init -q -b main "$proberepo"
 printf 'x\n' > "$proberepo/hook-probe.txt"
 git -C "$proberepo" add hook-probe.txt
-mkdir -p "$proberepo/.githooks"; cp "$TMP/hook-probe.sh" "$proberepo/.githooks/pre-commit"
-check_false "a missing scanner blocks the commit" bash -c 'cd "$1" && .githooks/pre-commit' _ "$proberepo"
+check_false "a missing scanner blocks the commit" bash -c 'cd "$1" && "$2"' _ "$proberepo" "$fakeplugin/bin/hooks/pre-commit"
 # For the right reason. Without the check, running the missing scanner fails
 # as well and blocks the commit, with a message about a credential instead.
 check_contains "…and says that the scanner is missing" "scanner is missing" \
-  "$(bash -c 'cd "$1" && .githooks/pre-commit' _ "$proberepo" 2>&1)"
-rm -rf "$proberepo" "$fakeplugin" "$TMP/hook-probe.sh"
+  "$(bash -c 'cd "$1" && "$2"' _ "$proberepo" "$fakeplugin/bin/hooks/pre-commit" 2>&1)"
+rm -rf "$proberepo" "$fakeplugin"
 
 section "restore works one area at a time: pending, preview, apply"
 # The loop that restores an area lived in the CLI. The mechanism is in the core

@@ -1,5 +1,5 @@
 #!/bin/bash
-# The one place where credential patterns live. Used by .githooks/pre-commit
+# The one place where credential patterns live. Used by hooks/pre-commit
 # (over the content staged for commit) and by core_backup() (over what was just
 # copied from the system). Previously each had its own list and they'd drifted.
 #

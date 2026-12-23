@@ -526,7 +526,6 @@ core_init() {
     git -C "$REPO_DIR" commit -q -m "replicant: init $(date +%F) $(hostname)" || return 1
     echo "init commit" >&2
   fi
-  git -C "$REPO_DIR" config core.hooksPath .githooks 2>/dev/null || true
   echo "init done at $REPO_DIR (layout: config/secrets/state)" >&2
 }
 
@@ -569,7 +568,6 @@ _core_init_build() {
   local saved_repo="$REPO_DIR" saved_config="$CONFIG_DIR"
   local saved_state_root="$STATE_ROOT" saved_state="$STATE_DIR"
   local saved_templates="$TEMPLATES_DIR" saved_secrets="$SECRETS_DIR"
-  local saved_hooks="$GITHOOKS_DIR"
   local saved_version="$REPO_VERSION_FILE"
   if ! bootstrap_fail_at validate; then
     return 1
@@ -577,7 +575,6 @@ _core_init_build() {
   REPO_DIR="$stage" CONFIG_DIR="$stage/config"
   STATE_ROOT="$stage/state" STATE_DIR="$stage/state/$MACHINE"
   TEMPLATES_DIR="$stage/templates" SECRETS_DIR="$stage/secrets"
-  GITHOOKS_DIR="$stage/.githooks"
   REPO_VERSION_FILE="$stage/.replicant-version"
   if ! ensure_repo_layout; then
     rc=1
@@ -589,7 +586,6 @@ _core_init_build() {
   REPO_DIR="$saved_repo" CONFIG_DIR="$saved_config"
   STATE_ROOT="$saved_state_root" STATE_DIR="$saved_state"
   TEMPLATES_DIR="$saved_templates" SECRETS_DIR="$saved_secrets"
-  GITHOOKS_DIR="$saved_hooks"
   REPO_VERSION_FILE="$saved_version"
   return "$rc"
 }

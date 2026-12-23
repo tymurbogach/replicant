@@ -43,14 +43,14 @@ run_step "format" bash "$HERE/test-format.sh" || had_failure=1
 
 section "static: syntax"
 syntax_rc=0
-for file in "$ROOT"/bin/replicant "$ROOT"/bin/*.sh "$ROOT"/bin/lib/*.sh; do
+for file in "$ROOT"/bin/replicant "$ROOT"/bin/*.sh "$ROOT"/bin/lib/*.sh "$ROOT"/bin/hooks/*; do
   bash -n "$file" || syntax_rc=1
 done
 if (( syntax_rc == 0 )); then record_pass; else record_fail; had_failure=1; fi
 
 section "static: shellcheck (warnings and errors)"
 if command -v shellcheck >/dev/null 2>&1; then
-  if shellcheck -S warning "$ROOT"/bin/replicant "$ROOT"/bin/*.sh "$ROOT"/bin/lib/*.sh; then record_pass; else record_fail; had_failure=1; fi
+  if shellcheck -S warning "$ROOT"/bin/replicant "$ROOT"/bin/*.sh "$ROOT"/bin/lib/*.sh "$ROOT"/bin/hooks/*; then record_pass; else record_fail; had_failure=1; fi
 else
   record_skip "shellcheck is not installed — static shell analysis skipped"
 fi

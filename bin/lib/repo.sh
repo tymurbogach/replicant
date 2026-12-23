@@ -27,6 +27,24 @@ repo_remote_url() { git -C "$REPO_DIR" remote get-url origin 2>/dev/null || true
 # so the CLI never shells out to git itself.
 repo_hooks_path() { git -C "$REPO_DIR" config core.hooksPath 2>/dev/null || true; }
 
+# repo_trust_hooks <git-dir>: make Git use the hooks of the plugin in the data
+# repo. A backup is data that another machine wrote, so a hook inside it must
+# never run. Releases up to 0.44.2 pointed Git at the .githooks directory of the
+# backup, so the core calls this before anything else touches the repo. The
+# loop is for two commands that correct the same repo at the same time.
+repo_trust_hooks() {
+  local dir="$1" try
+  [[ -e "$dir/.git" ]] || return 0
+  for try in 1 2 3; do
+    [[ "$(git -C "$dir" config core.hooksPath 2>/dev/null)" == "$HOOKS_DIR" ]] && return 0
+    git -C "$dir" config --replace-all core.hooksPath "$HOOKS_DIR" 2>/dev/null || sleep "0.$try"
+  done
+  [[ "$(git -C "$dir" config core.hooksPath 2>/dev/null)" == "$HOOKS_DIR" ]] && return 0
+  echo "stopped: could not turn off the Git hooks inside the backup at $dir" >&2
+  printf 'set them by hand, then retry: %s\n' "$(shell_words git -C "$dir" config --replace-all core.hooksPath "$HOOKS_DIR")" >&2
+  return 1
+}
+
 # repo_github_slug <url>: the owner/name of a github.com address, or failure.
 # The forms are exact on purpose. An address that this function cannot read is
 # an address whose visibility nobody checked.
@@ -362,7 +380,6 @@ repo_clone() {
     printf 'clone: could not activate the staged clone at %s — nothing was changed\n' "$REPO_DIR" >&2
     return 1
   fi
-  git -C "$REPO_DIR" config core.hooksPath .githooks 2>/dev/null || true
   rm -f -- "$REPLICANT_HOME/cache/state.json" 2>/dev/null || true
   echo "cloned into $REPO_DIR — run replicant restore --dry-run" >&2
 }
@@ -375,7 +392,8 @@ _repo_clone_build() {
   if ! bootstrap_fail_at validate; then
     return 1
   fi
-  git clone -- "$url" "$stage" 2>&1 || {
+  # The hooks path is set before the first checkout, which can run a hook.
+  git clone -c core.hooksPath="$HOOKS_DIR" -- "$url" "$stage" 2>&1 || {
     echo "clone failed — the temporary clone was removed; check access, then retry:" >&2
     echo "  gh auth login" >&2
     printf '  %s\n' "$(shell_words replicant clone "$url")" >&2

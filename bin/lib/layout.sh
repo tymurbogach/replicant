@@ -1,39 +1,7 @@
 # shellcheck shell=bash disable=SC2034
-# layout.sh: the repo layout and the pre-commit hook.
+# layout.sh: the repo layout.
 # Sourced by replicant-core.sh, which sets the paths it uses. It defines
 # functions and data and runs nothing. Other modules read its data.
-
-# The pre-commit hook of the data repo. It fails closed: if it cannot find the
-# scanner, it blocks the commit. It used to exit 0 in that case, and the
-# scanner is the last check between a token and GitHub.
-precommit_hook_text() {
-  cat <<'HOOK' | sed "s|@PLUGIN_DIR@|$PLUGIN_DIR|g"
-#!/bin/bash
-set -uo pipefail
-REPO=$(git rev-parse --show-toplevel)
-files=$(git diff --cached --name-only --diff-filter=ACM)
-[[ -z $files ]] && exit 0
-SCAN="@PLUGIN_DIR@/bin/scan-secrets.sh"
-if [[ ! -x "$SCAN" ]]; then
-  echo "COMMIT BLOCKED: the secret scanner is missing. Run 'replicant backup' to put it back." >&2
-  exit 1
-fi
-fail=0
-while IFS= read -r file; do
-  [[ -f $file ]] || continue
-  [[ $file == secrets/* ]] && continue
-  # Vault blobs and the encrypted index are random bytes by design: the
-  # scanner skips binaries on its own, and naming them here keeps that fast
-  # path obvious instead of incidental.
-  [[ $file == *.age ]] && continue
-  git show ":$file" 2>/dev/null | "$SCAN" --stdin "$file" || fail=1
-done <<<"$files"
-if (( fail )); then
-  echo "COMMIT BLOCKED: possible credential in config/state/templates." >&2
-  exit 1
-fi
-HOOK
-}
 
 ensure_repo_layout() {
   mkdir -p "$CONFIG_DIR" "$STATE_DIR" "$TEMPLATES_DIR"
@@ -69,7 +37,7 @@ ensure_repo_layout() {
     local who; who=$(id -un)
     git -C "$REPO_DIR" config user.name  "${GIT_AUTHOR_NAME:-$(git config --global user.name 2>/dev/null || echo "$who")}"
     git -C "$REPO_DIR" config user.email "${GIT_AUTHOR_EMAIL:-$(git config --global user.email 2>/dev/null || echo "$who@replicant")}"
-    git -C "$REPO_DIR" config core.hooksPath .githooks 2>/dev/null || true
+    repo_trust_hooks "$REPO_DIR" || return 1
     ensure_repository_layout
     # The tracked lists were built at source time, before this repo existed:
     # a fallback read then may have invented entries the canonical stores do
@@ -79,19 +47,12 @@ ensure_repo_layout() {
     load_auto_manifest
     invalidate_scopes_cache
   else
-    git -C "$REPO_DIR" config core.hooksPath .githooks 2>/dev/null || true
+    repo_trust_hooks "$REPO_DIR" || return 1
     require_ready_schema || return 1
     refresh_machine_metadata
   fi
   mkdir -p "$REPO_DIR/profiles/$(current_profile)/config" 2>/dev/null || true
   record_repo_version 2>/dev/null || true
-  # The hook is kept in step with the plugin, like the scanner below. It was
-  # written once, so a repo made by an old release kept that hook forever.
-  mkdir -p "$GITHOOKS_DIR"
-  if ! cmp -s <(precommit_hook_text) "$GITHOOKS_DIR/pre-commit" 2>/dev/null; then
-    precommit_hook_text > "$GITHOOKS_DIR/pre-commit"
-  fi
-  chmod +x "$GITHOOKS_DIR/pre-commit"
   # .gitignore (state/ is generated, .bak.* ignored, secrets/ tracked)
   if [[ ! -f "$REPO_DIR/.gitignore" ]]; then
     cat >"$REPO_DIR/.gitignore" <<'GI'

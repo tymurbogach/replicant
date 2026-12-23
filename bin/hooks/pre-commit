@@ -1,0 +1,26 @@
+#!/bin/bash
+# The pre-commit hook of the data repo. It is part of the plugin, and the repo
+# only points at it: a backup is data, and Git never runs a file from it.
+# It fails closed. The scanner is the last check between a token and GitHub.
+set -uo pipefail
+SCAN="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)/scan-secrets.sh"
+files=$(git diff --cached --name-only --diff-filter=ACM)
+[[ -z $files ]] && exit 0
+if [[ ! -x "$SCAN" ]]; then
+  echo "COMMIT BLOCKED: the secret scanner is missing. Install Replicant again to put it back." >&2
+  exit 1
+fi
+fail=0
+while IFS= read -r file; do
+  [[ -f $file ]] || continue
+  [[ $file == secrets/* ]] && continue
+  # Vault blobs and the encrypted index are random bytes by design: the
+  # scanner skips binaries on its own, and naming them here keeps that fast
+  # path obvious instead of incidental.
+  [[ $file == *.age ]] && continue
+  git show ":$file" 2>/dev/null | "$SCAN" --stdin "$file" || fail=1
+done <<<"$files"
+if (( fail )); then
+  echo "COMMIT BLOCKED: possible credential in config/state/templates." >&2
+  exit 1
+fi

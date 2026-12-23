@@ -47,7 +47,7 @@ from: upstream_tree_matches "$pdir" && continue
 to: :
 why: a plugin whose files match upstream is not called edited
 ---
-file: bin/lib/layout.sh
+file: bin/hooks/pre-commit
 suite: test-core.sh
 from: if [[ ! -x "$SCAN" ]]; then
 to: if false; then
@@ -418,6 +418,18 @@ suite: test-push.sh
 from:   urls=$(git -C "$dir" remote get-url --push --all origin 2>/dev/null) || urls=""
 to:   urls=$(git -C "$dir" remote get-url origin 2>/dev/null) || urls=""
 why: the check reads the push address, not the fetch address
+---
+file: bin/lib/repo.sh
+suite: test-bootstrap.sh
+from: git clone -c core.hooksPath="$HOOKS_DIR" --
+to: git clone --
+why: a clone runs no hook from the backup
+---
+file: bin/replicant-core.sh
+suite: test-bootstrap.sh
+from: repo_trust_hooks "$REPO_DIR" || exit 1
+to: :
+why: a repo from an older release stops running the hooks in the backup
 ---
 file: bin/lib/repo.sh
 suite: test-bootstrap.sh
