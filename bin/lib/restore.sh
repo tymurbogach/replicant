@@ -34,14 +34,18 @@ core_restore_command() {
     (( ${#pending[@]} )) || continue
     # One failing area must not strand the rest: record it and keep going,
     # and report the failure after every area had its turn.
-    if changed=$(restore_apply "$cat" "${pending[@]}"); then
-      total_changed=$((total_changed + changed))
-    else
-      total_failed=$((total_failed + 1))
-    fi
+    # An area whose reload failed still wrote its files, so they count.
+    changed=$(restore_apply "$cat" "${pending[@]}") || total_failed=$((total_failed + 1))
+    total_changed=$((total_changed + ${changed:-0}))
   done
   if (( dry )); then echo "Dry-run; repeat with --apply" >&2
-  else briefcache_invalidate; echo "restore complete; $total_changed file(s) written" >&2
+  else
+    briefcache_invalidate
+    if (( total_failed )); then
+      echo "restore finished with errors in $(plural "$total_failed" area); $total_changed file(s) written" >&2
+    else
+      echo "restore complete; $total_changed file(s) written" >&2
+    fi
   fi
   (( total_failed == 0 ))
 }
