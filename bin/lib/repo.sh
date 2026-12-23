@@ -199,6 +199,7 @@ repo_push() {
     echo "→ First push of $branch to $remote" >&2
     if err=$(git -C "$REPO_DIR" push -u origin "$branch" 2>&1); then
       echo "pushed" >&2
+      tx_settle
       return 0
     fi
   else
@@ -212,6 +213,7 @@ repo_push() {
     echo "→ Pushing $(plural "$ahead" commit) to $remote" >&2
     if git -C "$REPO_DIR" push origin HEAD 2>&1; then
       echo "pushed" >&2
+      tx_settle
       return 0
     else
       err="push failed"

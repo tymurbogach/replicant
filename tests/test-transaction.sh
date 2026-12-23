@@ -97,6 +97,76 @@ check_contains "…naming the commit as missing from the repo" "not in the repos
 check "…and the journal is kept" "1" "$(run tx list 2>/dev/null | grep -c fake-dead || true)"
 run tx discard fake-dead --force >/dev/null 2>&1
 
+section "transaction ids are random and rows stay whole"
+check_true "an id is sixteen hex digits" bash -c '[[ "$1" =~ ^[0-9a-f]{16}$ ]]' _ "$(tx_uuid)"
+check_false "two ids differ" test "$(tx_uuid)" = "$(tx_uuid)"
+mkdir -p "$OMARCHY_REPLICANT_HOME/transactions/two-lines"
+jq -nc '{version:1,base:"b",scope:"all",ids:[],msg:"why\nnot\tnow",stage:"started",candidate:null,push:null}' \
+  > "$OMARCHY_REPLICANT_HOME/transactions/two-lines/meta.json"
+check "a message with a line break is still one row" "1" "$(run tx list | grep -c . || true)"
+run tx discard two-lines >/dev/null 2>&1
+
+section "a leftover git lock stops a write before it commits"
+printf 'lock proof\n' >> "$HOME/.config/hypr/input.lua"
+: > "$REPO/.git/index.lock"
+before=$(head_now)
+out=$(run save --all --auto --no-push); rc=$?
+check "save refuses" "1" "$rc"
+check_contains "…naming the lock file" "$REPO/.git/index.lock" "$out"
+check "…and strands no transaction" "0" "$(run tx list | grep -c . || true)"
+out=$(run scope hypr/input.lua profile); rc=$?
+check "a scope change refuses too" "1" "$rc"
+check "…leaving HEAD unchanged" "$before" "$(head_now)"
+check_true "…and leaves the lock to its owner" test -e "$REPO/.git/index.lock"
+rm -f "$REPO/.git/index.lock"
+
+section "a failed fast-forward names its cause and the way out"
+# The wrapper takes the lock at the last moment, after the preflight passed.
+mkdir -p "$TMP/lockbin"
+cat > "$TMP/lockbin/git" <<STUB
+#!/bin/bash
+if [[ " \$* " == *" merge --ff-only "* ]]; then : > "$REPO/.git/index.lock"; fi
+exec /usr/bin/git "\$@"
+STUB
+chmod +x "$TMP/lockbin/git"
+before=$(head_now)
+out=$(PATH="$TMP/lockbin:$PATH" run save --all --auto --no-push); rc=$?
+rm -f "$REPO/.git/index.lock"
+check "the save fails" "1" "$rc"
+check "…leaving HEAD unchanged" "$before" "$(head_now)"
+check_contains "…with git's own reason" "index.lock" "$out"
+tx=$(run tx list | cut -f1)
+check_contains "…and the exact resume command" "tx resume $tx" "$out"
+check_contains "doctor offers the resume" "tx resume $tx" "$(run doctor)"
+stale=$(run tx list)
+
+section "a transaction overtaken by later saves is not offered a resume"
+# Keep a copy of the journal: the same commit must resume in one repo state
+# and be named as overtaken in the other.
+cp -r "$OMARCHY_REPLICANT_HOME/transactions/$tx/meta.json" "$TMP/journal.json"
+git -C "$REPO" update-ref refs/keep/candidate "$(cut -f5 <<<"$stale")"
+printf 'overtaken\n' >> "$HOME/.config/hypr/input.lua"
+run save --all --auto --no-push >/dev/null
+check "a later save keeps the unmerged transaction" "1" "$(run tx list | grep -c "$tx" || true)"
+out=$(run tx resume "$tx"); rc=$?
+check "resume refuses" "1" "$rc"
+check_contains "…and names the way out" "tx discard $tx --force" "$out"
+out=$(run doctor)
+check_contains "doctor offers the discard" "tx discard $tx --force" "$out"
+check "…and not a resume that would refuse" "0" "$(grep -c "tx resume $tx" <<<"$out" || true)"
+run tx discard "$tx" --force >/dev/null
+
+section "finished transactions leave no journal behind"
+mkdir -p "$OMARCHY_REPLICANT_HOME/transactions/dead" "$OMARCHY_REPLICANT_HOME/transactions/landed"
+jq -nc --arg b "$before" '{version:1,base:$b,scope:"all",ids:[],msg:"dead",stage:"started",candidate:null,push:null}' \
+  > "$OMARCHY_REPLICANT_HOME/transactions/dead/meta.json"
+git -C "$REPO" push -q origin main 2>/dev/null
+jq -nc --arg b "$before" --arg c "$(head_now)" '{version:1,base:$b,scope:"all",ids:[],msg:"landed",stage:"fast-forwarded",candidate:$c,push:"failed"}' \
+  > "$OMARCHY_REPLICANT_HOME/transactions/landed/meta.json"
+printf 'settle\n' >> "$HOME/.config/hypr/input.lua"
+check_true "the next save lands" "$CLI" save --all --auto
+check "…and clears both" "0" "$(run tx list | grep -c . || true)"
+
 section "every mutation creates at most one commit"
 printf 'one more\n' >> "$HOME/.config/hypr/input.lua"
 before=$(head_now)

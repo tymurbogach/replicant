@@ -1752,15 +1752,20 @@ cmd_doctor() {
   if (( n_tx == 0 )); then
     chk_ok "no abandoned save transactions"
   else
-    local tx_uuid tx_stage tx_scope
-    while IFS=$'\t' read -r tx_uuid tx_stage _base tx_scope _cand _push _msg; do
-      [[ -n "$tx_uuid" ]] || continue
-      if [[ "$tx_stage" == "committed" || "$tx_stage" == "fast-forwarded" ]]; then
-        chk_warn "transaction $tx_uuid committed ($tx_scope) but not in the active repo — resume it: replicant tx resume $tx_uuid"
-      else
-        chk_warn "transaction $tx_uuid abandoned before commit ($tx_stage) — discard it: replicant tx discard $tx_uuid"
-      fi
-    done <<< "$tx_lines"
+    local tx_id tx_scope tx_base tx_cand
+    # Tabs become \x1f first: a tab is IFS whitespace, so read would collapse
+    # the empty candidate field and shift the ones after it.
+    while IFS=$'\x1f' read -r tx_id _stage tx_base tx_scope tx_cand _push _msg; do
+      [[ -n "$tx_id" ]] || continue
+      case "$(tx_outcome "$tx_base" "$tx_cand")" in
+        resumable) chk_warn "transaction $tx_id committed ($tx_scope) but not in the active repo — finish it: replicant tx resume $tx_id" ;;
+        unpushed)  chk_warn "transaction $tx_id is in the active repo but not on the remote — push it: replicant tx resume $tx_id" ;;
+        superseded) chk_warn "transaction $tx_id ($tx_scope) was overtaken by later saves — drop it: replicant tx discard $tx_id --force" ;;
+        missing)   chk_warn "transaction $tx_id names a commit that is gone — drop it: replicant tx discard $tx_id --force" ;;
+        landed)    chk_ok "transaction $tx_id already landed — the next save clears it" ;;
+        *)         chk_warn "transaction $tx_id stopped before its commit — drop it: replicant tx discard $tx_id" ;;
+      esac
+    done < <(tr '\t' '\037' <<< "$tx_lines")
   fi
 
   echo "Command line"

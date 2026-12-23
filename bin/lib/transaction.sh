@@ -28,9 +28,10 @@
 # tx_uuid: a random transaction directory name.
 tx_uuid() {
   local u
-  if u=$(tr -dc 'a-f0-9' </dev/urandom 2>/dev/null | head -c 16); then
-    [[ -n "$u" ]] && { printf '%s\n' "$u"; return 0; }
-  fi
+  # od reads exactly eight bytes and ends. An endless reader cut short by head
+  # dies of SIGPIPE, and under pipefail that failed every call.
+  u=$(od -An -N8 -tx1 /dev/urandom 2>/dev/null | tr -d ' \n') || u=""
+  [[ ${#u} == 16 ]] && { printf '%s\n' "$u"; return 0; }
   printf '%s-%s\n' "$(date +%s)" "$$"
   return 0
 }
@@ -125,27 +126,95 @@ tx_root() {
   printf '%s/transactions\n' "$REPLICANT_HOME"
 }
 
+# tx_outcome <base> <candidate>: what the repository says about a transaction.
+# The journal records what was planned; only the repository knows what landed.
+#   abandoned   it never committed: the live files still hold its content
+#   missing     its commit is not in the repository any more
+#   landed      its commit is published, or merged with no remote to publish to
+#   unpushed    its commit is in the active branch and not on the remote
+#   resumable   the active branch can still fast-forward to its commit
+#   superseded  the active branch moved on without its commit
+tx_outcome() {
+  local base="$1" candidate="$2" head
+  [[ -n "$candidate" ]] || { echo abandoned; return 0; }
+  git -C "$REPO_DIR" cat-file -e "$candidate^{commit}" 2>/dev/null || { echo missing; return 0; }
+  head=$(git -C "$REPO_DIR" rev-parse HEAD 2>/dev/null || echo "")
+  if git -C "$REPO_DIR" merge-base --is-ancestor "$candidate" HEAD 2>/dev/null; then
+    if ! git -C "$REPO_DIR" remote get-url origin >/dev/null 2>&1 ||
+       git -C "$REPO_DIR" merge-base --is-ancestor "$candidate" '@{u}' 2>/dev/null; then
+      echo landed
+    else
+      echo unpushed
+    fi
+  elif [[ "$head" == "$base" ]]; then
+    echo resumable
+  else
+    echo superseded
+  fi
+  return 0
+}
+
+# tx_settle: drop the journals that have nothing left to recover. A pre-commit
+# journal is dead here, because every writer holds the repository lock and the
+# caller has just finished. A landed commit is already where it belongs. Any
+# other committed journal stays: it may hold the only copy of a commit.
+tx_settle() {
+  local meta base candidate n=0
+  # The directories decide what goes, never a name read from a journal.
+  for meta in "$(tx_root)"/*/meta.json; do
+    [[ -f "$meta" ]] || continue
+    IFS=$'\x1f' read -r base candidate < <(
+      jq -r '[.base, .candidate] | map(. // "") | join("\u001f")' -- "$meta" 2>/dev/null) || continue
+    case "$(tx_outcome "$base" "$candidate")" in
+      abandoned|landed) tx_remove "$(dirname -- "$meta")"; n=$((n+1)) ;;
+    esac
+  done
+  (( n == 0 )) || echo "cleared $(plural "$n" "finished transaction")" >&2
+  return 0
+}
+
+# tx_require_unlocked <context>: refuse while git's index lock is present. Git
+# leaves it behind when it dies, and every later write then fails, after the
+# work is already committed in a worktree. The lock is never removed here: a
+# git command outside Replicant may own it.
+tx_require_unlocked() {
+  local context="$1" lock i
+  lock=$(git -C "$REPO_DIR" rev-parse --absolute-git-dir 2>/dev/null)/index.lock
+  for i in 1 2 3 4 5; do
+    [[ -e "$lock" ]] || return 0
+    (( i == 5 )) || sleep 0.2
+  done
+  echo "$context: git left a lock file behind, so the repo cannot be written:" >&2
+  echo "    $lock" >&2
+  echo "If no git command is running there, remove it with 'rm $lock', then try again." >&2
+  return 1
+}
+
+# tx_fast_forward <context> <candidate> <txdir>: move the active repository to
+# the candidate. A failure prints git's own reason and the command that
+# finishes the job, because the commit exists and must not be made twice.
+tx_fast_forward() {
+  local context="$1" candidate="$2" txdir="$3" err
+  if err=$(git -C "$REPO_DIR" merge --ff-only -q "$candidate" 2>&1); then return 0; fi
+  echo "$context: git could not move the active repo to the new commit:" >&2
+  printf '%s\n' "$err" | sed 's/^/    /' >&2
+  echo "The commit is safe in $txdir." >&2
+  echo "Fix the cause, then run 'replicant tx resume $(basename -- "$txdir")'." >&2
+  return 1
+}
+
 # core_tx_list: one tab-separated row per transaction for doctor and for the
 # person: uuid, stage, base, scope, candidate, push, msg. Prints nothing when
 # none are present. Read-only: it never touches the repo.
 core_tx_list() {
-  local root txdir meta uuid stage base scope candidate push msg
-  root=$(tx_root)
-  [[ -d "$root" ]] || return 0
-  for txdir in "$root"/*/; do
-    [[ -d "$txdir" ]] || continue
-    meta="${txdir}meta.json"
+  local meta
+  for meta in "$(tx_root)"/*/meta.json; do
     [[ -f "$meta" ]] || continue
-    uuid=$(basename "$txdir")
-    stage=$(jq -r '.stage // "unknown"' -- "$meta" 2>/dev/null || echo unknown)
-    base=$(jq -r '.base // ""' -- "$meta" 2>/dev/null || echo "")
-    scope=$(jq -r '.scope // ""' -- "$meta" 2>/dev/null || echo "")
-    candidate=$(jq -r '.candidate // ""' -- "$meta" 2>/dev/null || echo "")
-    [[ "$candidate" == "null" ]] && candidate=""
-    push=$(jq -r '.push // ""' -- "$meta" 2>/dev/null || echo "")
-    [[ "$push" == "null" ]] && push=""
-    msg=$(jq -r '.msg // ""' -- "$meta" 2>/dev/null || echo "")
-    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$uuid" "$stage" "$base" "$scope" "$candidate" "$push" "$msg"
+    # A message can hold tabs and line breaks, and one row is one line.
+    jq -r --arg id "$(basename -- "$(dirname -- "$meta")")" '
+      [$id, .stage // "unknown", .base, .scope, .candidate, .push, .msg]
+      | map(. // "" | tostring | gsub("[\\t\\r\\n]+"; " ")) | join("\t")' -- "$meta" 2>/dev/null ||
+      printf '%s\tunknown\t\t\t\t\t\n' "$(basename -- "$(dirname -- "$meta")")"
   done
   return 0
 }
@@ -210,21 +279,19 @@ core_tx_resume() {
   if [[ ! -d "$txdir/repo" && "$stage" != "fast-forwarded" ]]; then
     echo "tx-resume: $uuid lost its worktree — resuming from the stored commit instead." >&2
   fi
-  local now_head
-  now_head=$(git -C "$REPO_DIR" rev-parse HEAD 2>/dev/null || echo "")
-  if [[ "$now_head" == "$candidate" ]]; then
+  local outcome
+  outcome=$(tx_outcome "$base" "$candidate")
+  if [[ "$outcome" == landed || "$outcome" == unpushed ]]; then
     echo "tx-resume: $uuid is already in the active repo — pushing it again." >&2
   else
-    if [[ "$now_head" != "$base" ]]; then
-      echo "tx-resume: the active repo moved since the transaction started." >&2
-      echo "The transaction is kept at $txdir — pull, then save again." >&2
+    if [[ "$outcome" == superseded ]]; then
+      echo "tx-resume: the active repo moved on without $uuid, so it cannot be resumed." >&2
+      echo "Compare it first: git -C $REPO_DIR diff HEAD $candidate" >&2
+      echo "Your current files are what the next save keeps. To drop this one: replicant tx discard $uuid --force" >&2
       return 1
     fi
-    git -C "$REPO_DIR" merge --ff-only -q "$candidate" 2>/dev/null || {
-      echo "tx-resume: cannot fast-forward the active repo (it has changes the save did not make)" >&2
-      echo "The transaction is kept at $txdir — resolve the worktree, then resume again." >&2
-      return 1
-    }
+    tx_require_unlocked "tx-resume" || return 1
+    tx_fast_forward "tx-resume" "$candidate" "$txdir" || return 1
     tx_meta_write "$txdir" fast-forwarded "$base" "" "$msg" \
       || echo "tx-resume: warning: the fast-forward landed but the journal did not update" >&2
     save_fix_modes
@@ -242,6 +309,7 @@ core_tx_resume() {
     return 1
   fi
   tx_remove "$txdir"
+  tx_settle
   case "$PUSHED" in
     no-remote) echo "Resumed and saved on this machine. There is no remote yet: run 'replicant create --push'." >&2 ;;
     *) echo "Resumed transaction $uuid and pushed." >&2 ;;
@@ -277,6 +345,7 @@ tx_begin() {
   [[ -e "$REPO_DIR/.git" ]] || { echo "no repo — clone first" >&2; return 1; }
   TX_BASE=$(git -C "$REPO_DIR" rev-parse HEAD 2>/dev/null || true)
   [[ -n "$TX_BASE" ]] || { echo "a transaction needs a repository with one commit" >&2; return 1; }
+  tx_require_unlocked "transaction" || return 1
   tx_require_clean "transaction" || return 1
   TX_UUID=$(tx_uuid)
   TX_DIR="$(tx_root)/$TX_UUID"
@@ -304,28 +373,6 @@ tx_mark_committed() {
     || echo "transaction: warning: the candidate did not reach the journal" >&2
   tx_meta_write "$txdir" committed "$base" "$scope" "$subject" "$@" \
     || echo "transaction: warning: the commit landed but the journal did not update" >&2
-  return 0
-}
-
-# tx_activate <txdir> <candidate> <base>: the commit point. Verifies the active
-# HEAD is still the base, fast-forwards to the candidate, and records it.
-# Anything that fails here keeps the transaction for recovery.
-tx_activate() {
-  local txdir="$1" candidate="$2" base="$3" now_head
-  now_head=$(git -C "$REPO_DIR" rev-parse HEAD 2>/dev/null || true)
-  if [[ "$now_head" != "$base" ]]; then
-    echo "transaction: the active repo moved during the transaction (another save landed first)" >&2
-    echo "The transaction is kept at $txdir — pull, then save again." >&2
-    return 1
-  fi
-  git -C "$REPO_DIR" merge --ff-only -q "$candidate" 2>/dev/null || {
-    echo "transaction: cannot fast-forward the active repo (it has changes the transaction did not make)" >&2
-    echo "The transaction is kept at $txdir — resolve the worktree, then save again." >&2
-    return 1
-  }
-  tx_meta_write "$txdir" fast-forwarded "$base" "" "" \
-    || echo "transaction: warning: the fast-forward landed but the journal did not update" >&2
-  save_fix_modes
   return 0
 }
 
@@ -366,6 +413,7 @@ tx_shape_begin() {
   shift 2
   TX_UUID=""; TX_DIR=""; TX_BASE=""
   [[ -e "$REPO_DIR/.git" ]] || { echo "no repo — clone first" >&2; return 1; }
+  tx_require_unlocked "transaction" || return 1
   TX_BASE=$(git -C "$REPO_DIR" rev-parse HEAD 2>/dev/null || true)
   TX_UUID=$(tx_uuid)
   TX_DIR="$(tx_root)/$TX_UUID"
@@ -442,6 +490,7 @@ tx_shape_finish() {
     tx_meta_field "$txdir" push "no-remote" \
       || echo "transaction: warning: the push state did not reach the journal" >&2
     tx_remove "$txdir"
+    tx_settle
     briefcache_invalidate 2>/dev/null || true
     progress_result local-only "Saved on this machine, no remote yet" "replicant create --push"
     return 0
@@ -461,6 +510,7 @@ tx_shape_finish() {
   tx_meta_field "$txdir" push "ok" \
     || echo "transaction: warning: the push state did not reach the journal" >&2
   tx_remove "$txdir"
+  tx_settle
   briefcache_invalidate 2>/dev/null || true
   progress_result success "Saved" ""
   return 0

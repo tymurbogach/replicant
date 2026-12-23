@@ -21,7 +21,7 @@ check_true "the CLI invalidates through the core engine" \
 
 section "git mutations live in the transaction module"
 for fn in tx_shape_begin tx_shape_commit tx_shape_finish core_shape_transact \
-  tx_begin tx_activate tx_mark_committed tx_shape_policy_paths; do
+  tx_begin tx_outcome tx_fast_forward tx_settle tx_mark_committed tx_shape_policy_paths; do
   check_true "transaction.sh defines $fn" \
     bash -c 'grep -q "^$2()" "$1"' _ "$ROOT/bin/lib/transaction.sh" "$fn"
 done

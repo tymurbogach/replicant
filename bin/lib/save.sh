@@ -251,6 +251,7 @@ save_stage() {
     SAVE_TXMODE=0
   fi
   if (( SAVE_TXMODE )); then
+    tx_require_unlocked "save" || return 1
     local dirt
     dirt=$(git -C "$REPO_DIR" status --porcelain 2>/dev/null || true)
     if [[ -n "$dirt" ]]; then
@@ -449,15 +450,13 @@ save_activate() {
   now_head=$(git -C "$REPO_DIR" rev-parse HEAD 2>/dev/null || true)
   if (( SAVE_TXMODE )) && (( SAVE_DID_COMMIT )) && [[ "$now_head" != "$SAVE_BASE" ]]; then
     echo "save: the active repo moved during the save (another save landed first)" >&2
-    echo "The transaction is kept at $SAVE_TXDIR — pull, then save again." >&2
-    progress_result failed "The active repo moved during the save" "replicant pull"
+    echo "The transaction is kept at $SAVE_TXDIR — save again, then run 'replicant doctor'." >&2
+    progress_result failed "The active repo moved during the save" "replicant save --all --auto"
     return 1
   fi
   if (( SAVE_TXMODE )) && (( SAVE_DID_COMMIT )); then
-    git -C "$REPO_DIR" merge --ff-only -q "$SAVE_CANDIDATE" 2>/dev/null || {
-      echo "save: cannot fast-forward the active repo (it has changes the save did not make)" >&2
-      echo "The transaction is kept at $SAVE_TXDIR — resolve the worktree, then save again." >&2
-      progress_result failed "Cannot fast-forward the active repo" "replicant changes"
+    tx_fast_forward "save" "$SAVE_CANDIDATE" "$SAVE_TXDIR" || {
+      progress_result failed "Git could not move the active repo" "replicant tx resume $SAVE_UUID"
       return 1
     }
     tx_meta_write "$SAVE_TXDIR" fast-forwarded "$SAVE_BASE" "$SAVE_SCOPE" "$SAVE_SUBJECT" ${SAVE_IDS[@]+"${SAVE_IDS[@]}"} \
@@ -491,6 +490,7 @@ save_activate() {
     return 0
   fi
   (( SAVE_TXMODE )) && tx_remove "$SAVE_TXDIR"
+  tx_settle
   case "$PUSHED" in
     no-remote)
       echo "Everything saved on this machine. There is no remote yet: run 'replicant create --push'." >&2
