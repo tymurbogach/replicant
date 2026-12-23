@@ -942,7 +942,7 @@ check "CLI value reaches the repo" "0.2" "$(setting_repo_value input.sensitivity
 section "window and effect settings map to verified Hyprland routes"
 # Every route below answers on Hyprland 0.56.2 getoption and carries the wiki
 # bound. border-inside has no 0.56.2 route and animation speed has no scalar
-# route: both stay out, documented in TASKS.md.
+# route: both stay out.
 rm -f "$HYPRCTL_OPTIONS"
 sj3=$(build_settings_json)
 for nid in window.floatGaps window.workspaceGaps window.roundingPower window.activeOpacity window.fullscreenOpacity window.dimSpecial window.dimAround window.dimModal window.animWrap window.blurSize window.blurPasses window.blurNoise window.blurContrast window.blurBrightness window.blurVibrancy window.blurVibrancyDarkness window.blurPopups window.blurXray window.shadowRange window.shadowPower window.shadowScale window.shadowSharp window.glowEnabled window.glowRange window.glowPower window.snapEnabled window.snapWindowGap window.snapMonitorGap window.snapBorderOverlap; do
@@ -990,7 +990,7 @@ unset HYPRCTL_CONFIGERRORS
 section "portable scalar settings: dwindle, master, group bar, focus, font, anchor"
 # Every route below answers 0.56.2 getoption (verified with hyprctl on the
 # live compositor). scrolling fullscreen-one-column has no 0.56.2 route and
-# group colors carry no portable scalar, so both stay out (see TASKS.md).
+# group colors carry no portable scalar, so both stay out.
 sj4=$(build_settings_json)
 for nid in window.dwindleBias window.dwindleForceSplit window.dwindlePreserveSplit window.dwindleSmartSplit window.dwindleSplitMultiplier window.masterFactor window.masterNewStatus window.masterOrientation window.groupbarEnabled window.groupbarHeight window.groupbarIndicatorGap window.groupbarIndicatorHeight window.groupbarTitles window.groupbarRounding window.groupbarGradients window.groupbarStacked window.groupbarFontSize input.kbVariant input.kbOptions input.followMouse input.focusOnClose input.floatSwitchFocus font.mono bar.background; do
   check "route $nid is present" "$nid" "$(printf '%s' "$sj4" | jq -r --arg id "$nid" '[.[] | select(.id==$id)][0].id')"

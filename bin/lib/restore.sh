@@ -280,7 +280,7 @@ restore_active_theme() {
   if (( dry )); then skip "dry-run: would apply theme '$want' (currently '${current:-unknown}')"; return 0; fi
   if command -v omarchy-theme-set >/dev/null 2>&1; then
     if omarchy-theme-set "$want" >/dev/null 2>&1; then ok "theme -> $want"
-    else warn "could not apply theme '$want' — if it is not installed here: replicant install-theme $want"; return 1; fi
+    else warn "could not apply theme '$want' — if it is not installed here: $(shell_words replicant install-theme "$want")"; return 1; fi
   else
     warn "omarchy-theme-set not found"
     return 1
@@ -337,7 +337,7 @@ restore_pending() {
     [[ -f "$src" ]] || continue
     if [[ "$dst" != "$HOME"/* ]]; then
       if [[ -f "$dst" ]] && cmp -s "$src" "$dst" 2>/dev/null; then ok "$dst (already matches)"
-      else warn "$dst needs root — run: sudo install -m $mode $src $dst"; fi
+      else warn "$dst needs root — run: $(shell_words sudo install -m "$mode" "$src" "$dst")"; fi
       continue
     fi
     if [[ -f "$dst" ]] && cmp -s "$src" "$dst" 2>/dev/null; then ok "${dst/#$HOME/\~} (already matches)"

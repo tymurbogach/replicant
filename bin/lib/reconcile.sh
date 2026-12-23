@@ -54,13 +54,36 @@ reconcile_known_set() {
   fi
 }
 
-# reconcile_source_delta <machine> <official|aur> — the recorded delta lines.
-reconcile_source_delta() {
+# reconcile_delta_lines <machine> <official|aur> — the recorded lines, as they
+# are in the repo. Only the count of the unusable ones reads this directly.
+reconcile_delta_lines() {
   local machine="$1" which="$2" f
   if [[ "$which" == official ]]; then f="$STATE_ROOT/$machine/pacman-delta.txt"
   else f="$STATE_ROOT/$machine/pacman-delta-aur.txt"; fi
   [[ -f "$f" ]] || return 0
   grep -v '^#' "$f" 2>/dev/null | sed '/^$/d' || true
+}
+
+# reconcile_source_delta <machine> <official|aur> — the recorded package names.
+# A line that is not a package name is not one of them.
+reconcile_source_delta() {
+  local one
+  while IFS= read -r one; do
+    if valid_package_name "$one"; then printf '%s\n' "$one"; fi
+  done < <(reconcile_delta_lines "$1" "$2")
+}
+
+# reconcile_unusable <machine> — how many recorded names this drops.
+reconcile_unusable() {
+  local machine="$1" one name origin n=0
+  while IFS= read -r one; do valid_package_name "$one" || n=$((n + 1)); done \
+    < <(reconcile_delta_lines "$machine" official; reconcile_delta_lines "$machine" aur)
+  while IFS=$'\t' read -r name origin; do
+    [[ -n "$name" && "$name" != \#* && -n "$origin" && "$origin" != "-" ]] || continue
+    valid_extension_id "$name" && valid_origin "$origin" || n=$((n + 1))
+  done < <(cut -f1,3 -- "$STATE_ROOT/$machine/omarchy-plugins.txt" 2>/dev/null
+           cut -f1,2 -- "$STATE_ROOT/$machine/omarchy-themes.txt" 2>/dev/null)
+  printf '%s\n' "$n"
 }
 
 # reconcile_local_installed <official|aur> — what this machine has now.
@@ -95,9 +118,9 @@ reconcile_missing_plugins() {
   local machine="$1" inv="$STATE_ROOT/$1/omarchy-plugins.txt" pid pver porigin pmethod
   [[ -f "$inv" ]] || return 0
   while IFS=$'\t' read -r pid pver porigin pmethod; do
-    [[ -n "$pid" && "$pid" != \#* ]] || continue
+    valid_extension_id "$pid" || continue
     [[ -d "$HOME/.config/omarchy/plugins/$pid" ]] && continue
-    [[ "$porigin" == "-" || -z "$porigin" ]] && continue
+    [[ "$porigin" != "-" ]] && valid_origin "$porigin" || continue
     [[ -z "$pmethod" || "$pmethod" == "-" ]] && pmethod=add
     printf '%s\t%s\t%s\n' "$pid" "$porigin" "$pmethod"
   done < "$inv"
@@ -108,9 +131,9 @@ reconcile_missing_themes() {
   local machine="$1" inv="$STATE_ROOT/$1/omarchy-themes.txt" tname torigin
   [[ -f "$inv" ]] || return 0
   while IFS=$'\t' read -r tname torigin; do
-    [[ -n "$tname" && "$tname" != \#* ]] || continue
+    valid_extension_id "$tname" || continue
     [[ -d "$HOME/.config/omarchy/themes/$tname" ]] && continue
-    [[ "$torigin" == "-" || -z "$torigin" ]] && continue
+    [[ "$torigin" != "-" ]] && valid_origin "$torigin" || continue
     printf '%s\t%s\n' "$tname" "$torigin"
   done < "$inv"
 }
@@ -171,20 +194,30 @@ reconcile_preview() {
   pn=$(jq -r '.plugins | length' <<<"$payload"); tn=$(jq -r '.themes | length' <<<"$payload")
   printf 'Plugins missing here (%s):\n' "$pn"
   if (( pn > 0 )); then
-    jq -r '.plugins[] | "  \(.id)  \(.origin)  [review: replicant install-plugin \(.id) --check]"' <<<"$payload"
+    local pid porigin
+    while IFS=$'\t' read -r pid porigin; do
+      printf '  %s  %s  [review: %s]\n' "$pid" "$porigin" "$(shell_words replicant install-plugin "$pid" --check)"
+    done < <(jq -r '.plugins[] | [.id, .origin] | join("\t")' <<<"$payload")
   fi
   printf 'Themes missing here (%s):\n' "$tn"
   if (( tn > 0 )); then
     jq -r '.themes[] | "  \(.name)  \(.origin)"' <<<"$payload"
   fi
+  local unusable
+  unusable=$(reconcile_unusable "$src")
+  if (( unusable > 0 )); then
+    printf 'Left out: %s in the saved lists of %s that cannot be a package, plugin or theme.\n' \
+      "$(plural "$unusable" name)" "$src"
+  fi
   printf 'Base and ignored packages are never proposed, and nothing is ever removed.\n'
+  local -a names=()
   if (( off_n > 0 )); then
-    printf 'Install the selected official ones with:\n  omarchy pkg add %s\n' \
-      "$(jq -r '.official | join(" ")' <<<"$payload")"
+    mapfile -t names < <(jq -r '.official[]' <<<"$payload")
+    printf 'Install the selected official ones with:\n  %s\n' "$(shell_words omarchy pkg add "${names[@]}")"
   fi
   if (( aur_n > 0 )); then
-    printf 'Install the selected AUR ones with:\n  omarchy pkg aur add %s\n' \
-      "$(jq -r '.aur | join(" ")' <<<"$payload")"
+    mapfile -t names < <(jq -r '.aur[]' <<<"$payload")
+    printf 'Install the selected AUR ones with:\n  %s\n' "$(shell_words omarchy pkg aur add "${names[@]}")"
   fi
   if (( off_n > 0 || aur_n > 0 )); then
     printf 'Or install named ones explicitly:\n  replicant reconcile install <pkg...> [--aur] --from %q [--apply]\n' "$src"
@@ -222,7 +255,7 @@ reconcile_install() {
   missing=$(reconcile_missing "$src" "$kind") || return 1
   (( ${#pkgs[@]} )) || { echo "reconcile: install needs at least one package" >&2; return 2; }
   for one in "${pkgs[@]}"; do
-    [[ "$one" =~ ^[A-Za-z0-9@._+-]+$ ]] || { echo "reconcile: '$one' is not a package name" >&2; bad=1; }
+    valid_package_name "$one" || { echo "reconcile: '$one' is not a package name" >&2; bad=1; }
   done
   (( bad == 0 )) || return 1
   for one in "${pkgs[@]}"; do
@@ -231,8 +264,8 @@ reconcile_install() {
   done
   (( bad == 0 )) || return 1
   local cmd
-  if [[ "$kind" == aur ]]; then cmd="omarchy pkg aur add ${pkgs[*]}"
-  else cmd="omarchy pkg add ${pkgs[*]}"; fi
+  if [[ "$kind" == aur ]]; then cmd=$(shell_words omarchy pkg aur add "${pkgs[@]}")
+  else cmd=$(shell_words omarchy pkg add "${pkgs[@]}"); fi
   if (( ! apply )); then
     printf 'Would run:\n  %s\n' "$cmd"
     printf 'Preview only — nothing changed. Pass --apply to install it here, visibly.\n'

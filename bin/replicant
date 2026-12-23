@@ -412,7 +412,7 @@ cmd_save_setting() {
     setting_file=$(setting_field "$setting_entry" 3)
     warn_msg="Applied locally, not saved — $id has no tracked entry"
     warn_detail="The value is live on this machine. Track the file to save it."
-    warn_recovery="replicant track $setting_file && replicant set $id $value"
+    warn_recovery="$(shell_words replicant track "$setting_file") && $(shell_words replicant set "$id" "$value")"
     progress_result warning "$warn_msg. $warn_detail" "$warn_recovery"
     printf '%s\n%s Retry: %s\n' "$warn_msg" "$warn_detail" "$warn_recovery" >&2
     return 0
@@ -421,7 +421,7 @@ cmd_save_setting() {
   if [[ "$scope" == "off" ]]; then
     warn_msg="Applied locally, not saved — $owner is switched off"
     warn_detail="The value is live on this machine. The repo keeps what it already has. Set $owner to Shared to save it."
-    warn_recovery="replicant scope $owner shared"
+    warn_recovery="$(shell_words replicant scope "$owner" shared)"
     progress_result warning "$warn_msg. $warn_detail" "$warn_recovery"
     printf '%s\n%s\nRetry: %s\n' "$warn_msg" "$warn_detail" "$warn_recovery" >&2
     return 0
@@ -775,7 +775,7 @@ cmd_suggest() {
     n=$((n + 1))
     flag=""; [[ "$kind" == secret ]] && flag=" --secret"
     printf '  \033[36m%s\033[0m\n      %s · track it with: replicant track %s%s\n' \
-      "${path/#$HOME/\~}" "$reason" "${path/#$HOME/\~}" "$flag"
+      "${path/#$HOME/\~}" "$reason" "$(shell_path "$path")" "$flag"
   done < <(core_suggest)
   if (( n == 0 )); then
     ok "nothing to suggest — everything worth tracking here already is"
@@ -908,12 +908,12 @@ structured_cli_save() {
   if [[ "$scope" == "off" ]]; then
     warn "Applied locally, not saved — $owner is switched off."
     warn "The repo keeps what it already has. Set $owner to Shared to save it."
-    warn "Retry: replicant scope $owner shared"
+    warn "Retry: $(shell_words replicant scope "$owner" shared)"
     return 0
   fi
   cmd_save --id "$owner" -m "$subject" || rc=$?
   if (( rc != 0 )); then
-    echo "The change is on this machine but was not saved. Retry: replicant save --id $owner -m \"$subject\"" >&2
+    echo "The change is on this machine but was not saved. Retry: $(shell_words replicant save --id "$owner" -m "$subject")" >&2
     return "$rc"
   fi
 }
@@ -1589,7 +1589,7 @@ cmd_doctor() {
         untracked_clones+="      $cl_id  →  tracked but not saved yet: replicant save --auto"$'\n'
         continue
       fi
-      untracked_clones+="      $cl_id  →  replicant track ${cl_dir/#$HOME/\~}/"$'\n'
+      untracked_clones+="      $cl_id  →  replicant track $(shell_path "$cl_dir")/"$'\n'
     done <<< "$cl"
   fi
   if [[ -n "$untracked_clones" ]]; then
@@ -1613,7 +1613,7 @@ cmd_doctor() {
     e_what=""
     (( e_dirty > 0 )) && e_what="$(plural "$e_dirty" "uncommitted change")"
     (( e_ahead > 0 )) && e_what="${e_what:+$e_what, }$(plural "$e_ahead" "commit") not pushed"
-    edited_lines+="      $e_id  ·  $e_what  →  push it, or: replicant track ${e_dir/#$HOME/\~}/"$'\n'
+    edited_lines+="      $e_id  ·  $e_what  →  push it, or: replicant track $(shell_path "$e_dir")/"$'\n'
   done <<< "$ed"
   if [[ -n "$edited_lines" ]]; then
     chk_warn "$(plural "$(printf '%s' "$edited_lines" | grep -c .)" plugin) with work that exists only in this checkout — reinstalling brings back the origin's code without it:"

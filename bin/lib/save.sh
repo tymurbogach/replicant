@@ -141,7 +141,7 @@ snapshot_one() {
   if [[ "$kind" == "secret" ]] && repo_has_vault; then
     [[ -f "$live" ]] || { echo "$live does not exist on this machine" >&2; return 1; }
     if [[ -f "$live" && ! -r "$live" ]]; then
-      echo "  · ${live/#$HOME/\~} is readable by root only. To save it: sudo install -D -m600 -o $(id -un) -g $(id -gn) $live $repo" >&2
+      echo "  · ${live/#$HOME/\~} is readable by root only. To save it: $(shell_words sudo install -D -m600 -o "$(id -un)" -g "$(id -gn)" "$live" "$repo")" >&2
       return 1
     fi
     local idx

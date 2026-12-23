@@ -16,3 +16,28 @@ plural() {
 replicant_machine() {
   printf '%s\n' "${REPLICANT_MACHINE:-$(hostnamectl --static 2>/dev/null || hostname 2>/dev/null || echo unknown)}"
 }
+
+# What a saved inventory may name. The repo can hold anything: another machine
+# wrote it, or a person with access to it. A name from it ends up in a command
+# that somebody runs, so a name of any other shape is dropped when it is read.
+# The first character is never a dash, so a name is never an option either.
+PACKAGE_NAME_RE='^[A-Za-z0-9@_+][A-Za-z0-9@._+-]*$'
+valid_package_name() { [[ "$1" =~ $PACKAGE_NAME_RE && ${#1} -le 255 ]]; }
+valid_extension_id() { [[ "$1" =~ ^[A-Za-z0-9_][A-Za-z0-9._-]*$ && "$1" != *..* && ${#1} -le 255 ]]; }
+ORIGIN_RE='^[A-Za-z0-9/~._][A-Za-z0-9/~._:@%+=-]*$'
+valid_origin() { [[ "$1" =~ $ORIGIN_RE && "$1" != *::* ]]; }
+
+# shell_words <arg...>: the arguments as one line that a shell reads back as
+# the same arguments. Every command that Replicant prints for a person to run
+# goes through this when an argument comes from a file, a path or the repo.
+shell_words() {
+  local out
+  printf -v out '%q ' "$@"
+  printf '%s\n' "${out% }"
+}
+
+# shell_path <path>: the same for one path, with ~ for the home directory.
+shell_path() {
+  if [[ "$1" == "$HOME"/?* ]]; then printf '%s/%s\n' '~' "$(shell_words "${1#"$HOME"/}")"
+  else shell_words "$1"; fi
+}

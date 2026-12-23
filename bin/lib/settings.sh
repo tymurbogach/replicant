@@ -133,7 +133,7 @@ SETTINGS=(
   "window.columnWidth|Windows|$HOME/.config/hypr/looknfeel.lua|scrolling:column_width|lua-float|Scrolling column width||0.1|1||Fraction of the screen one column takes|hyprctl reload|0.5|1||0.01"
   # ── Windows, effects — every route below answers Hyprland 0.56.2 getoption
   # and carries the wiki bound. border-inside has no 0.56.2 route and animation
-  # speed has no scalar route: both stay out (see TASKS.md).
+  # speed has no scalar route: both stay out.
   "window.floatGaps|Windows|$HOME/.config/hypr/looknfeel.lua|general:float_gaps|lua-int|Floating gaps|px|0|||Space around floating windows|hyprctl reload|0|1||"
   "window.workspaceGaps|Windows|$HOME/.config/hypr/looknfeel.lua|general:gaps_workspaces|lua-int|Workspace gaps|px|0|||Extra gaps per workspace, added to outer gaps|hyprctl reload|0|1||"
   "window.roundingPower|Windows|$HOME/.config/hypr/looknfeel.lua|decoration:rounding_power|lua-float|Rounding curve||2|10||Corner curve: 2 is a circle, 4 a squircle|hyprctl reload|2.0|1||0.5"
@@ -257,7 +257,7 @@ root_apply() {
   fi
   echo "This one needs root, and nothing on this session could ask for it." >&2
   echo "Nothing was changed. To apply it yourself:" >&2
-  echo "  sudo install -D -m 644 $staged $dst" >&2
+  echo "  $(shell_words sudo install -D -m 644 "$staged" "$dst")" >&2
   [[ -n "$after" ]] && echo "  sudo $after" >&2
   # Always a failure. This read `return "${rc:-1}"` with rc starting at 0, so
   # the path above returned success: `set` printed the new value, exited 0,

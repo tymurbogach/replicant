@@ -267,9 +267,9 @@ missing_plugins() {
   [[ -f "$inv" ]] || { for inv in "$STATE_ROOT"/*/omarchy-plugins.txt; do [[ -f "$inv" ]] && break; done; }
   [[ -f "$inv" ]] || return 0
   while IFS=$'\t' read -r pid pver porigin pmethod; do
-    [[ -n "$pid" && "$pid" != \#* ]] || continue
+    valid_extension_id "$pid" || continue
     [[ -d "$HOME/.config/omarchy/plugins/$pid" ]] && continue
-    [[ "$porigin" == "-" || -z "$porigin" ]] && continue
+    [[ "$porigin" != "-" ]] && valid_origin "$porigin" || continue
     # An inventory written before the method column existed only ever meant add.
     [[ -z "$pmethod" || "$pmethod" == "-" ]] && pmethod=add
     printf '%s\t%s\t%s\n' "$pid" "$porigin" "$pmethod"
@@ -285,9 +285,9 @@ missing_themes() {
   for inv in "$STATE_DIR/omarchy-themes.txt" "$STATE_ROOT"/*/omarchy-themes.txt; do
     [[ -f "$inv" ]] || continue
     while IFS=$'\t' read -r tname torigin; do
-      [[ -n "$tname" && "$tname" != \#* ]] || continue
+      valid_extension_id "$tname" || continue
       [[ -d "$HOME/.config/omarchy/themes/$tname" ]] && continue
-      [[ "$torigin" == "-" || -z "$torigin" ]] && continue
+      [[ "$torigin" != "-" ]] && valid_origin "$torigin" || continue
       printf '%s\t%s\n' "$tname" "$torigin"
     done < "$inv"
   done | sort -u
@@ -430,7 +430,7 @@ core_install_plugin() {
     echo "$want re-cloned from $origin (any edits you made are not in this)" >&2
   else
     [[ "$revision" =~ ^[0-9a-fA-F]{40}$ ]] || {
-      echo "$want — select a full revision first: replicant install-plugin $want --check" >&2
+      echo "$want — select a full revision first: $(shell_words replicant install-plugin "$want" --check)" >&2
       return 1
     }
     staged=$(mktemp -d "${TMPDIR:-/tmp}/replicant-plugin.XXXXXX") || return 1

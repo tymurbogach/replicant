@@ -383,6 +383,18 @@ from:   if [[ "$vis" == PRIVATE ]]; then
 to:   if true; then
 why: create refuses an existing public remote before local mutation
 ---
+file: bin/lib/reconcile.sh
+suite: test-reconcile.sh
+from:     if valid_package_name "$one"; then printf '%s\n' "$one"; fi
+to:     printf '%s\n' "$one"
+why: a saved line that is not a package name never reaches a command
+---
+file: bin/lib/common.sh
+suite: test-reconcile.sh
+from:   printf -v out '%q ' "$@"
+to:   printf -v out '%s ' "$@"
+why: a printed command quotes its arguments
+---
 file: bin/lib/repo.sh
 suite: test-push.sh
 from:   if ! repo_verify_private "$REPO_PUSH_SLUG"; then

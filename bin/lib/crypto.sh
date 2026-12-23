@@ -721,7 +721,7 @@ vault_restore_entry_privileged() {
   local rel="$1" src="$2" blobfile="$3" tmp idf apply script mode
   vault_arm_traps
   tmp=$(vault_priv_mktemp "$(dirname -- "$src")") || {
-    printf 'replicant: cannot acquire privilege for %s — run with a polkit agent or passwordless sudo, then retry: replicant restore-file %s\n' "$src" "$rel" >&2
+    printf 'replicant: cannot acquire privilege for %s — run with a polkit agent or passwordless sudo, then retry: %s\n' "$src" "$(shell_words replicant restore-file "$rel")" >&2
     return 1
   }
   _vault_note_priv_temp "$tmp"
@@ -737,14 +737,14 @@ vault_restore_entry_privileged() {
   if vault_priv_run test -f "$src" 2>/dev/null && vault_priv_run cmp -s "$tmp" "$src" 2>/dev/null; then
     if ! vault_priv_run chmod 600 -- "$src" 2>/dev/null; then
       _vault_drop_priv_temp "$tmp"
-      printf 'replicant: %s matches the vault copy but mode 0600 cannot be applied — fix it before use; retry: replicant restore-file %s\n' "$rel" "$rel" >&2
+      printf 'replicant: %s matches the vault copy but mode 0600 cannot be applied — fix it before use; retry: %s\n' "$rel" "$(shell_words replicant restore-file "$rel")" >&2
       return 1
     fi
     mode=$(vault_priv_run stat -c '%a' -- "$src" 2>/dev/null || true)
     mode=$(printf '%s' "$mode" | tr -d '[:space:]' | tail -n1)
     if [[ "$mode" != "600" ]]; then
       _vault_drop_priv_temp "$tmp"
-      printf 'replicant: %s matches the vault copy but its mode is %s, not 0600; retry: replicant restore-file %s\n' "$rel" "${mode:-unknown}" "$rel" >&2
+      printf 'replicant: %s matches the vault copy but its mode is %s, not 0600; retry: %s\n' "$rel" "${mode:-unknown}" "$(shell_words replicant restore-file "$rel")" >&2
       return 1
     fi
     _vault_drop_priv_temp "$tmp"
@@ -774,7 +774,7 @@ vault_restore_entry_privileged() {
   else
     vault_priv_cleanup "$tmp"
     _vault_drop_priv_temp "$tmp"
-    printf 'replicant: privileged install of %s failed — the live file is untouched; retry: replicant restore-file %s\n' "$src" "$rel" >&2
+    printf 'replicant: privileged install of %s failed — the live file is untouched; retry: %s\n' "$src" "$(shell_words replicant restore-file "$rel")" >&2
     return 1
   fi
   apply=$(apply_for_category "$(category_for_rel "$rel")")
@@ -1102,7 +1102,7 @@ key_rotation_reconcile() {
   idf=$(vault_identity_file)
   echo "key: a previous rotation did not finish (journal at $journal) — keys and repository disagree" >&2
   if [[ -f "$prev" ]]; then
-    echo "To recover: 'replicant key import $prev', then 'replicant key rotate' again." >&2
+    echo "To recover: $(shell_words replicant key import "$prev"), then 'replicant key rotate' again." >&2
   else
     echo "To recover: restore the working identity with 'replicant key import <source>', then rotate again." >&2
   fi

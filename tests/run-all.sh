@@ -7,8 +7,8 @@
 # Exit status and summary are explicit: passed, failed, and skipped are counted
 # separately. A missing runtime (Omarchy plugin tools, qmltestrunner, real
 # desktop session) is a skip, never a silent pass. A run with skips is not an
-# unqualified full validation; production readiness still needs F02 and the
-# real-runtime evidence in F23.
+# unqualified full validation; a release also needs a run on a real
+# Omarchy desktop.
 set -uo pipefail
 
 HERE="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
@@ -110,13 +110,13 @@ section "plugin"
 if command -v omarchy >/dev/null 2>&1; then
   run_step "plugin validate" omarchy plugin validate "$ROOT" || had_failure=1
 else
-  record_skip "omarchy is not installed — plugin validation skipped (needs a real Omarchy session, see F02/F23)"
+  record_skip "omarchy is not installed — plugin validation skipped"
 fi
 if lint_bin=$(command -v qmllint-qt6 || command -v qmllint 2>/dev/null) \
     && [[ -d /usr/share/omarchy/shell ]]; then
   run_step "qmllint" "$lint_bin" -I /usr/share/omarchy/shell "$ROOT"/*.qml "$ROOT"/components/*.qml || had_failure=1
 else
-  record_skip "Omarchy shell or qmllint is missing — QML lint skipped (needs a real Omarchy session, see F02/F23)"
+  record_skip "Omarchy shell or qmllint is missing — QML lint skipped"
 fi
 
 section "summary"
@@ -126,7 +126,7 @@ if (( had_failure )); then
   exit 1
 fi
 if (( skipped > 0 )); then
-  echo "run-all passed with skips — not a full validation; real-desktop evidence remains in F02/F23"
+  echo "run-all passed with skips — not a full validation: run it on a real Omarchy desktop too"
   exit 0
 fi
 echo "All checks passed."

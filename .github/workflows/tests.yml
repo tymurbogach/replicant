@@ -39,8 +39,8 @@ jobs:
   # data repo): a fresh Omarchy session separate from daily use, with the
   # plugin installed from file://, exercised through install, enable, shell
   # restart, and removal, plus real mouse/keyboard over Settings and the
-  # confirmation dialog (F02, F21). Release readiness needs this job green;
-  # container runs report it as skipped and never stand in for it (F23).
+  # confirmation dialog. Release readiness needs this job green;
+  # container runs report it as skipped and never stand in for it.
   real-desktop:
     runs-on: ubuntu-latest
     steps:
@@ -55,5 +55,5 @@ jobs:
             "$LINT" -I /usr/share/omarchy/shell ./*.qml ./components/*.qml
             echo "real-desktop: Omarchy validation ran"
           else
-            echo "SKIPPED: no Omarchy session here — run this job on a disposable graphical session per F02/F23"
+            echo "SKIPPED: no Omarchy session here — run this job on a disposable graphical session"
           fi

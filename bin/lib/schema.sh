@@ -42,6 +42,7 @@ _entries_struct_tsv() {
     | need(map(type) == ["string","string","string","string"]; "entries \($id): path, kind, scope and source must be strings")
     | .[0] as $p | .[1] as $k | .[2] as $s | .[3] as $o
     | need(($p | startswith("/")) and (($p | test("(^|/)\\.\\.(/|$)") | not)) and (($p | test("//") | not)); "entries \($id): invalid path")
+    | need($p | test("[[:cntrl:]]") | not; "entries \($id): path holds a control character")
     | need($k == "config" or $k == "dir"; "entries \($id): invalid kind")
     | need(if $k == "dir" then ($p | endswith("/")) else (($p | endswith("/")) | not) end; "entries \($id): invalid directory path")
     | need($s == "shared" or $s == "profile" or $s == "off"; "entries \($id): invalid scope")

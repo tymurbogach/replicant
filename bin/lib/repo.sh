@@ -218,7 +218,7 @@ _repo_create_relay() {
   core_backup || return 1
   current_url=$(git -C "$REPO_DIR" remote get-url origin 2>/dev/null || true)
   if [[ -n "$current_url" && "$current_url" != "$url" ]]; then
-    echo "repository already points at $current_url — re-point it by hand (git -C $REPO_DIR remote set-url origin $url), then retry; nothing was changed" >&2
+    echo "repository already points at $current_url — re-point it by hand ($(shell_words git -C "$REPO_DIR" remote set-url origin "$url")), then retry; nothing was changed" >&2
     return 1
   elif [[ -z "$current_url" ]]; then
     git -C "$REPO_DIR" remote add origin "$url" || return 1
@@ -378,7 +378,7 @@ _repo_clone_build() {
   git clone -- "$url" "$stage" 2>&1 || {
     echo "clone failed — the temporary clone was removed; check access, then retry:" >&2
     echo "  gh auth login" >&2
-    printf '  replicant clone %s\n' "$url" >&2
+    printf '  %s\n' "$(shell_words replicant clone "$url")" >&2
     return 1
   }
   if ! git -C "$stage" rev-parse HEAD >/dev/null 2>&1; then
@@ -394,7 +394,7 @@ _repo_clone_build() {
   if REPO_DIR="$stage" require_ready_schema; then
       :
   else
-        printf 'clone: the staged schema marker is invalid — the temporary clone was removed; verify the remote, then retry replicant clone %s\n' "$url" >&2
+        printf 'clone: the staged schema marker is invalid — the temporary clone was removed; verify the remote, then retry %s\n' "$(shell_words replicant clone "$url")" >&2
         return 1
   fi
   return 0

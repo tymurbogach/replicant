@@ -162,7 +162,7 @@ core_backup() {
     if [[ -f $src && ! -r $src ]]; then
       # Readable by root only, which is common under /etc. The copy failed
       # under set -e and ended the whole backup. Name it and go on.
-      echo "  · ${src/#$HOME/\~} is readable by root only. To save it: sudo install -D -m600 -o $(id -un) -g $(id -gn) $src $dst" >&2
+      echo "  · ${src/#$HOME/\~} is readable by root only. To save it: $(shell_words sudo install -D -m600 -o "$(id -un)" -g "$(id -gn)" "$src" "$dst")" >&2
     elif [[ -f $src ]]; then
       install -d -m 700 "$(dirname "$dst")" 2>/dev/null || mkdir -p "$(dirname "$dst")"
       install -m 600 "$src" "$dst"
