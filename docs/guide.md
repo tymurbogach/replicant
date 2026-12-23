@@ -184,7 +184,8 @@ A plugin with a settings file of its own, `~/.config/omarchy/<name>.json`, also 
 - **A key for the panel**: bind `omarchy shell replicant toggle` in `~/.config/hypr/bindings.lua`.
   `omarchy shell replicant tab settings` opens the panel on one tab.
 - **The command line**: the panel does not need it. To put `replicant` on your `PATH`, run
-  `replicant link`. `unlink` takes it off again.
+  `~/.config/omarchy/plugins/io.github.tymurbogach.replicant/bin/replicant link`.
+  `replicant unlink` takes it off again.
 
 ## Safety
 

@@ -21,17 +21,18 @@ bad() { printf '  \x1b[31m\xe2\x9c\x97\x1b[0m %s\n' "$1"; fail=$((fail+1)); }
 # suites <name> <passes> <fails> ...: run suites at once, each in a temporary
 # directory of its own, and report them in the order given.
 suites() {
-  local -a names=() good=() poor=() pids=()
-  local i work
+  local -a names=() good=() poor=()
+  local i work jobs="${REPLICANT_TEST_JOBS:-$(( ($(nproc 2>/dev/null || echo 2) + 1) / 2 ))}"
   work=$(mktemp -d "${TMPDIR:-/tmp}/rp-suites-XXXXXX")
   while (( $# )); do names+=("$1"); good+=("$2"); poor+=("$3"); shift 3; done
   for i in "${!names[@]}"; do
+    while (( $(jobs -rp | wc -l) >= jobs )); do wait -n || true; done
     mkdir "$work/$i"
-    TMPDIR="$work/$i" bash "$HERE/${names[$i]}.sh" > "$work/$i.log" 2>&1 &
-    pids+=("$!")
+    { TMPDIR="$work/$i" bash "$HERE/${names[$i]}.sh" > "$work/$i.log" 2>&1; echo $? > "$work/$i.rc"; } &
   done
+  wait
   for i in "${!names[@]}"; do
-    if wait "${pids[$i]}"; then ok "${good[$i]}"
+    if [[ "$(cat "$work/$i.rc" 2>/dev/null)" == 0 ]]; then ok "${good[$i]}"
     else bad "${poor[$i]}"; grep -a '✗' "$work/$i.log" || tail -n 5 "$work/$i.log"; fi
   done
   rm -rf -- "$work"
