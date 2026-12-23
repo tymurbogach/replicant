@@ -56,7 +56,7 @@ check "revert leaves the unrelated repo copy unchanged" "original input" \
 section "a failed push reports a push retry"
 remote="$TMP/remote.git"
 git init --bare -q -b main "$remote"
-git -C "$REPO_DIR" remote add origin "$remote"
+git -C "$REPO_DIR" remote add origin "$(github_remote "$remote")"
 git -C "$REPO_DIR" push -q -u origin main
 mkdir -p "$remote/hooks"
 printf '#!/bin/sh\nexit 1\n' > "$remote/hooks/pre-receive"

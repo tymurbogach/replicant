@@ -224,7 +224,8 @@ gate_g4() {
   grep -q 'save_plan\|save_stage\|save_validate_commit\|save_activate' "$ROOT/bin/lib/save.sh" 2>/dev/null && ok "core_save is split into phases" || bad "core_save is not split into phases"
   suites test-transaction "transaction suite passes" "transaction suite fails" \
     test-save "save suite still passes" "save suite fails" \
-    test-bulk "bulk suite still passes" "bulk suite fails"
+    test-bulk "bulk suite still passes" "bulk suite fails" \
+    test-push "every push goes to one confirmed private repo" "push destination suite fails"
 }
 gate_g5() {
   section "G5 status, bulk and settings gate"

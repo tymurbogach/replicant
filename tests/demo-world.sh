@@ -53,12 +53,21 @@ case "$1 ${PACMAN_SET:-}" in
   "-Qqem "*) [ "${PACMAN_SET:-}" = nomad ] || printf '%s\n' spotify-player ;;
 esac
 SH
+# One private repo on github.com, served from this directory.
+cat > "$W/bin/gh" <<'SH'
+#!/bin/sh
+case "$*" in "repo view github.com/alex/dotfiles --json visibility"*) echo PRIVATE; exit 0 ;; esac
+exit 1
+SH
 chmod +x "$W/bin"/*
 printf '[user]\n\tname = Alex\n\temail = alex@example.com\n[init]\n\tdefaultBranch = main\n' > "$W/gitconfig"
 export PATH="$W/bin:$PATH" GIT_CONFIG_GLOBAL="$W/gitconfig" GIT_CONFIG_SYSTEM=/dev/null
 export OMARCHY_PATH="$OMARCHY" REPLICANT_CATALOG_URL="file:///nonexistent"
 unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME
-git init -q --bare "$W/dotfiles.git"
+mkdir -p "$W/github/alex"
+git init -q --bare "$W/github/alex/dotfiles.git"
+export REPLICANT_FIXTURE_GITHUB="$W/github" GIT_SSH_VARIANT=ssh
+GIT_SSH_COMMAND="$(printf '%q' "$HERE/fixtures/github-ssh")"; export GIT_SSH_COMMAND
 
 plugin() { # <home> <id> <name> [config-json]
   local d="$1/.config/omarchy/plugins/$2"
@@ -105,11 +114,11 @@ plugin "$W/studio/home" example.moon "Moon phase"
 as studio 340 init
 as studio 339 key init
 as studio 339 save --all -m "First save from studio"
-git -C "$W/studio/data/repo" remote add origin "$W/dotfiles.git"
+git -C "$W/studio/data/repo" remote add origin git@github.com:alex/dotfiles.git
 git -C "$W/studio/data/repo" push -q -u origin main
 
 home nomad tokyo-night
-as nomad 200 clone "$W/dotfiles.git"
+as nomad 200 clone git@github.com:alex/dotfiles.git
 as nomad 200 key import "$W/studio/data/keys/identity.txt"
 as nomad 199 scope hypr/monitors.lua profile
 edit nomad .config/hypr/monitors.lua '-- 2256x1504, scale 1.5'
@@ -133,8 +142,7 @@ fi
 
 ask() { HOME="$W/studio/home" OMARCHY_REPLICANT_HOME="$W/studio/data" REPLICANT_MACHINE=studio \
   REPLICANT_PROFILE=desktop "$CLI" "$@" 2>> "$W/log"; }
-# The remote is a folder here. The panel links to it only when it is an address.
-ask status --json --fetch | jq -c '.remote = "git@github.com:alex/dotfiles.git"' > "$W/status.json"
+ask status --json --fetch > "$W/status.json"
 {
   printf 'p.recent = %s;\n' "$(ask log --json -n 6)"
   printf 'p.suggestions = %s;\n' "$(ask suggest --json)"

@@ -27,20 +27,102 @@ repo_remote_url() { git -C "$REPO_DIR" remote get-url origin 2>/dev/null || true
 # so the CLI never shells out to git itself.
 repo_hooks_path() { git -C "$REPO_DIR" config core.hooksPath 2>/dev/null || true; }
 
+# repo_github_slug <url>: the owner/name of a github.com address, or failure.
+# The forms are exact on purpose. An address that this function cannot read is
+# an address whose visibility nobody checked.
+repo_github_slug() {
+  local rest=""
+  if [[ "$1" =~ ^https://([A-Za-z0-9._~%:-]+@)?github\.com/(.+)$ ]]; then
+    rest="${BASH_REMATCH[2]}"
+  elif [[ "$1" =~ ^git@github\.com:/?(.+)$ ]]; then
+    rest="${BASH_REMATCH[1]}"
+  elif [[ "$1" =~ ^ssh://git@(github\.com(:22)?|ssh\.github\.com:443)/(.+)$ ]]; then
+    rest="${BASH_REMATCH[3]}"
+  fi
+  rest="${rest%/}"; rest="${rest%.git}"
+  [[ "$rest" =~ ^[A-Za-z0-9_-]+/[A-Za-z0-9._-]+$ ]] || return 1
+  [[ "${rest#*/}" != "." && "${rest#*/}" != ".." ]] || return 1
+  printf '%s\n' "$rest"
+}
+
+# repo_url_public <url>: the address without a user name or token, for output.
+repo_url_public() { printf '%s\n' "$1" | sed -E 's#^(https?://)[^/@]*@#\1#'; }
+
+# repo_push_target <git-dir>: where a push to origin really goes. Git can push
+# to another address than the one it fetches from (pushurl, pushInsteadOf), and
+# to several at once, so this asks for the push addresses and requires exactly
+# one on github.com. Sets REPO_PUSH_URL and REPO_PUSH_SLUG.
+repo_push_target() {
+  local dir="$1" urls
+  REPO_PUSH_URL=""; REPO_PUSH_SLUG=""
+  urls=$(git -C "$dir" remote get-url --push --all origin 2>/dev/null) || urls=""
+  if [[ -z "$urls" ]]; then
+    echo "not pushed: origin has no push address" >&2
+    return 1
+  fi
+  if [[ "$urls" == *$'\n'* ]]; then
+    echo "not pushed: origin pushes to more than one address, and a backup goes to one private repo" >&2
+    echo "keep one: git -C $REPO_DIR config --unset-all remote.origin.pushurl" >&2
+    return 1
+  fi
+  if ! REPO_PUSH_SLUG=$(repo_github_slug "$urls"); then
+    REPO_PUSH_SLUG=""
+    echo "not pushed: $(repo_url_public "$urls") is not a github.com repository address, so nothing can confirm that it is private" >&2
+    echo "point origin at your private repo: git -C $REPO_DIR remote set-url origin https://github.com/<you>/<repo>.git" >&2
+    return 1
+  fi
+  REPO_PUSH_URL="$urls"
+}
+
+# repo_push_verified <git-dir> <git push arguments...>: the only place that
+# runs git push. It confirms that the push address is a private repo, then
+# pins the push to that address, so what was verified is what receives the
+# backup. An insteadOf rule can still rewrite a pinned address, so the pinned
+# one is read back first. The remote keeps its name, because the tracking
+# branch must move: the ahead count and the journals read it.
+repo_push_verified() {
+  local dir="$1" pinned
+  shift
+  repo_push_target "$dir" || return 1
+  if ! repo_verify_private "$REPO_PUSH_SLUG"; then
+    echo "not pushed: github.com/$REPO_PUSH_SLUG is not confirmed as private" >&2
+    return 1
+  fi
+  local -a pin=(-c "remote.origin.pushurl=" -c "remote.origin.pushurl=$REPO_PUSH_URL")
+  pinned=$(git -C "$dir" "${pin[@]}" remote get-url --push --all origin 2>/dev/null) || pinned=""
+  if [[ "$(repo_github_slug "$pinned")" != "$REPO_PUSH_SLUG" ]]; then
+    echo "not pushed: a git rule sends $(repo_url_public "$REPO_PUSH_URL") to another address" >&2
+    echo "look for it: git -C $REPO_DIR config --show-origin --get-regexp '^url\\.'" >&2
+    return 1
+  fi
+  git -C "$dir" "${pin[@]}" push "$@"
+}
+
+# repo_push_hint <push error>: the way out of a failed push. A refused address
+# and a rejected push need different steps.
+repo_push_hint() {
+  if [[ "$1" == *"not pushed: "* ]]; then
+    echo "The commit is safe on this machine. Fix the cause above, then run 'replicant push'."
+  else
+    echo "Another machine may have saved first. Run 'replicant pull', then push again."
+  fi
+}
+
 # repo_verify_private <slug>: require explicit PRIVATE visibility. Fails
 # closed on any unknown result: command failure, empty output, or a
 # non-PRIVATE value. Prints an actionable message and changes nothing
 # locally. Authentication and network failures stay distinct from a PUBLIC
-# repository so the user knows whether to log in or flip visibility.
+# repository so the user knows whether to log in or flip visibility. The host
+# is part of the question, so GH_HOST cannot answer for another server.
 repo_verify_private() {
   local slug="$1" vis_raw vis
-  if ! vis_raw=$(gh repo view "$slug" --json visibility --jq .visibility 2>/dev/null); then
-    echo "could not verify github.com/$slug is private — 'gh repo view $slug --json visibility' failed; run 'gh auth login', check the network, then retry; nothing was changed locally" >&2
+  if ! vis_raw=$(timeout 15 gh repo view "github.com/$slug" --json visibility --jq .visibility 2>/dev/null); then
+    echo "could not verify github.com/$slug is private — 'gh repo view $slug --json visibility' failed; run 'gh auth login', check the network, then retry" >&2
     return 1
   fi
   vis=$(printf '%s' "$vis_raw" | tr -d '[:space:]')
   if [[ -z "$vis" ]]; then
-    echo "could not verify github.com/$slug is private — GitHub returned an empty visibility; run 'gh auth login', check the network, then retry; nothing was changed locally" >&2
+    echo "could not verify github.com/$slug is private — GitHub returned an empty visibility; run 'gh auth login', check the network, then retry" >&2
     return 1
   fi
   if [[ "$vis" == PRIVATE ]]; then
@@ -48,10 +130,10 @@ repo_verify_private() {
   fi
   if [[ "$vis" == PUBLIC ]]; then
     echo "repo github.com/$slug is PUBLIC — replicant holds secrets, so it never uses a public repo" >&2
-    echo "switch it to private by hand (gh repo edit $slug --visibility private), then retry; nothing was changed locally" >&2
+    echo "switch it to private by hand (gh repo edit $slug --visibility private), then retry" >&2
     return 1
   fi
-  echo "repo github.com/$slug has unexpected visibility '$vis', expected PRIVATE — switch it to private by hand (gh repo edit $slug --visibility private), then retry; nothing was changed locally" >&2
+  echo "repo github.com/$slug has unexpected visibility '$vis', expected PRIVATE — switch it to private by hand (gh repo edit $slug --visibility private), then retry" >&2
   return 1
 }
 
@@ -72,13 +154,13 @@ repo_create() {
   fi
   echo "creating github.com/$gh_user/$name --private ..." >&2
   if gh repo view "$gh_user/$name" >/dev/null 2>&1; then
-    repo_verify_private "$gh_user/$name" || return 1
+    repo_verify_private "$gh_user/$name" || { echo "nothing was changed locally" >&2; return 1; }
   else
     gh repo create "$name" --private --description "Omarchy replicant private repo" >/dev/null 2>&1 || {
       echo "gh create failed — run 'gh auth login', then retry 'replicant create $name'" >&2
       return 1
     }
-    repo_verify_private "$gh_user/$name" || return 1
+    repo_verify_private "$gh_user/$name" || { echo "nothing was changed locally" >&2; return 1; }
   fi
   if [[ "$transport" == ssh ]]; then
     url="git@github.com:$gh_user/$name.git"
@@ -154,14 +236,14 @@ _repo_create_push() {
   if ! bootstrap_fail_at push; then
     tx_meta_field "$txdir" push "failed" \
       || echo "create: warning: the push state did not reach the journal" >&2
-    echo "push to $url held by injected failure — the local commit is kept; retry 'git -C $REPO_DIR push -u origin main'" >&2
+    echo "push to $url held by injected failure — the local commit is kept; retry 'replicant push'" >&2
     echo "The transaction is kept — resume it with 'tx resume' (see 'tx list')." >&2
     briefcache_invalidate 2>/dev/null || true
     progress_result local-only "Saved locally, but the push failed" "replicant push"
     return 1
   fi
   progress_stage publish false "Publishing"
-  if git -C "$REPO_DIR" push -u origin main 2>&1 || git -C "$REPO_DIR" push -u origin HEAD 2>&1; then
+  if repo_push_verified "$REPO_DIR" -u origin HEAD 2>&1; then
     tx_meta_field "$txdir" push "ok" \
       || echo "create: warning: the push state did not reach the journal" >&2
     tx_remove "$txdir"
@@ -172,7 +254,7 @@ _repo_create_push() {
   fi
   tx_meta_field "$txdir" push "failed" \
     || echo "create: warning: the push state did not reach the journal" >&2
-  echo "push to $url failed — the local commit is kept; run 'replicant pull', then retry 'git -C $REPO_DIR push -u origin main'" >&2
+  echo "push to $url failed — the local commit is kept; fix the cause above, then run 'replicant push'. If another machine saved first, run 'replicant pull' before" >&2
   echo "The transaction is kept — resume it with 'tx resume' (see 'tx list')." >&2
   briefcache_invalidate 2>/dev/null || true
   progress_result local-only "Saved locally, but the push failed" "replicant push"
@@ -181,23 +263,16 @@ _repo_create_push() {
 
 repo_push() {
   [[ -e "$REPO_DIR/.git" ]] || { echo "no repo — clone first" >&2; return 1; }
-  local remote branch ahead err slug=""
+  local remote branch ahead err
   remote=$(git -C "$REPO_DIR" remote get-url origin 2>/dev/null || true)
   if [[ -z "$remote" ]]; then
     echo "nothing to push — there is no remote yet: run 'replicant create --push'" >&2
     return 0
   fi
-  case "$remote" in
-    https://github.com/*) slug="${remote#https://github.com/}"; slug="${slug%.git}" ;;
-    git@github.com:*) slug="${remote#git@github.com:}"; slug="${slug%.git}" ;;
-  esac
-  if [[ -n "$slug" ]]; then
-    repo_verify_private "$slug" || return 1
-  fi
   branch=$(git -C "$REPO_DIR" rev-parse --abbrev-ref HEAD 2>/dev/null || echo main)
   if ! git -C "$REPO_DIR" rev-parse --abbrev-ref '@{u}' >/dev/null 2>&1; then
-    echo "→ First push of $branch to $remote" >&2
-    if err=$(git -C "$REPO_DIR" push -u origin "$branch" 2>&1); then
+    echo "→ First push of $branch to $(repo_url_public "$remote")" >&2
+    if err=$(repo_push_verified "$REPO_DIR" -u origin "$branch" 2>&1); then
       echo "pushed" >&2
       tx_settle
       return 0
@@ -210,18 +285,16 @@ repo_push() {
         echo "  there are uncommitted changes — 'save --auto' commits and pushes them" >&2
       return 0
     fi
-    echo "→ Pushing $(plural "$ahead" commit) to $remote" >&2
-    if git -C "$REPO_DIR" push origin HEAD 2>&1; then
+    echo "→ Pushing $(plural "$ahead" commit) to $(repo_url_public "$remote")" >&2
+    if err=$(repo_push_verified "$REPO_DIR" origin HEAD 2>&1); then
       echo "pushed" >&2
       tx_settle
       return 0
-    else
-      err="push failed"
     fi
   fi
   echo "Saved locally, but the push to GitHub failed:" >&2
   printf '%s\n' "$err" | sed 's/^/    /' >&2
-  echo "Another machine may have saved first. Run 'replicant pull', then push again." >&2
+  repo_push_hint "$err" >&2
   return 1
 }
 

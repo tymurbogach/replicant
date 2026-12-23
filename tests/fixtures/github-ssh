@@ -1,0 +1,10 @@
+#!/bin/sh
+# github-ssh: ssh for the tests. Git runs it for git@github.com:owner/name.git
+# and it serves $REPLICANT_FIXTURE_GITHUB/owner/name.git from this disk, so a
+# suite pushes to a real GitHub address and nothing reaches the network.
+while [ $# -gt 1 ]; do shift; done
+service="${1%% *}"
+path="${1#* }"; path="${path#\'}"; path="${path%\'}"
+case "$service" in git-upload-pack|git-receive-pack) ;; *) exit 97 ;; esac
+[ -d "$REPLICANT_FIXTURE_GITHUB/$path" ] || { echo "ERROR: Repository not found." >&2; exit 1; }
+exec "$service" "$REPLICANT_FIXTURE_GITHUB/$path"

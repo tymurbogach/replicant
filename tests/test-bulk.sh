@@ -150,7 +150,7 @@ check "untrack creates one commit" "1" "$(git -C "$REPO" log --format=%s "$befor
 section "bulk keeps the active repo unchanged when the remote rejects"
 remote="$TMP/remote.git"
 git init --bare -q -b main "$remote"
-git -C "$REPO" remote add origin "$remote"
+git -C "$REPO" remote add origin "$(github_remote "$remote")"
 git -C "$REPO" push -q -u origin main
 mkdir -p "$remote/hooks"
 printf '#!/bin/sh\nexit 1\n' > "$remote/hooks/pre-receive"

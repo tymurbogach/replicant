@@ -355,8 +355,8 @@ why: push names the next step when there is no remote
 ---
 file: bin/lib/transaction.sh
 suite: test-save.sh
-from:   if ! push_err=$(git -C "$REPO_DIR" push -q 2>&1); then
-to:   if false; then
+from:     progress_result local-only "Saved locally, but the push failed" "replicant push"
+to:     return 0
 why: a shape commit that cannot push reports the local commit and fails
 ---
 file: bin/lib/transaction.sh
@@ -382,6 +382,30 @@ suite: test-bootstrap.sh
 from:   if [[ "$vis" == PRIVATE ]]; then
 to:   if true; then
 why: create refuses an existing public remote before local mutation
+---
+file: bin/lib/repo.sh
+suite: test-push.sh
+from:   if ! repo_verify_private "$REPO_PUSH_SLUG"; then
+to:   if false; then
+why: no command pushes to a repo that is not confirmed as private
+---
+file: bin/lib/repo.sh
+suite: test-push.sh
+from:   if [[ "$urls" == *$'\n'* ]]; then
+to:   if false; then
+why: a push never goes to a second address
+---
+file: bin/lib/repo.sh
+suite: test-push.sh
+from:   if [[ "$(repo_github_slug "$pinned")" != "$REPO_PUSH_SLUG" ]]; then
+to:   if false; then
+why: an insteadOf rule cannot move a push after the check
+---
+file: bin/lib/repo.sh
+suite: test-push.sh
+from:   urls=$(git -C "$dir" remote get-url --push --all origin 2>/dev/null) || urls=""
+to:   urls=$(git -C "$dir" remote get-url origin 2>/dev/null) || urls=""
+why: the check reads the push address, not the fetch address
 ---
 file: bin/lib/repo.sh
 suite: test-bootstrap.sh

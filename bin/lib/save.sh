@@ -92,8 +92,8 @@ save_push() {
     branch=$(git -C "$REPO_DIR" rev-parse --abbrev-ref HEAD 2>/dev/null || echo main)
     push_args=(-u origin "$branch")
   fi
-  echo "→ Push to $(git -C "$REPO_DIR" config --get remote.origin.url 2>/dev/null)" >&2
-  if PUSH_ERR=$(git -C "$REPO_DIR" push -q "${push_args[@]}" 2>&1); then
+  echo "→ Push to $(repo_url_public "$(git -C "$REPO_DIR" config --get remote.origin.url 2>/dev/null)")" >&2
+  if PUSH_ERR=$(repo_push_verified "$REPO_DIR" -q "${push_args[@]}" 2>&1); then
     PUSHED="ok"
     echo "    done" >&2
   else
@@ -478,7 +478,7 @@ save_activate() {
   if [[ "$PUSHED" == "failed" ]]; then
     echo "Saved locally, but the push to GitHub failed:" >&2
     printf '%s\n' "$PUSH_ERR" | sed 's/^/    /' >&2
-    echo "Another machine may have saved first. Run 'replicant pull', then save again." >&2
+    repo_push_hint "$PUSH_ERR" >&2
     echo "The next save (or an explicit push) retries it." >&2
     progress_result local-only "Saved locally, but the push failed" "replicant push"
     return 1

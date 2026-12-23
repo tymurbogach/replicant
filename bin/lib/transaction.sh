@@ -304,7 +304,7 @@ core_tx_resume() {
   if [[ "$PUSHED" == "failed" ]]; then
     echo "Saved locally, but the push to GitHub failed:" >&2
     printf '%s\n' "$PUSH_ERR" | sed 's/^/    /' >&2
-    echo "Another machine may have saved first. Run 'replicant pull', then push again." >&2
+    repo_push_hint "$PUSH_ERR" >&2
     echo "The transaction is kept at $txdir — push again to retry." >&2
     return 1
   fi
@@ -485,7 +485,7 @@ tx_shape_commit() {
 # local commit with its journal and names the retry; anything else removes the
 # journal and reports the outcome, the way save reports its push.
 tx_shape_finish() {
-  local txdir="$1" push_err
+  local txdir="$1" PUSHED="" PUSH_ERR=""
   if ! git -C "$REPO_DIR" remote get-url origin >/dev/null 2>&1; then
     tx_meta_field "$txdir" push "no-remote" \
       || echo "transaction: warning: the push state did not reach the journal" >&2
@@ -496,12 +496,15 @@ tx_shape_finish() {
     return 0
   fi
   progress_stage publish false "Publishing"
-  if ! push_err=$(git -C "$REPO_DIR" push -q 2>&1); then
+  # The save's own push: it names origin and the branch, where a bare git push
+  # follows remote.pushDefault to a remote that nobody checked.
+  save_push 1
+  if [[ "$PUSHED" == "failed" ]]; then
     tx_meta_field "$txdir" push "failed" \
       || echo "transaction: warning: the push state did not reach the journal" >&2
     echo "Saved locally, but the push to GitHub failed:" >&2
-    printf '%s\n' "$push_err" | sed 's/^/    /' >&2
-    echo "Another machine may have saved first. Run 'replicant pull', then push again." >&2
+    printf '%s\n' "$PUSH_ERR" | sed 's/^/    /' >&2
+    repo_push_hint "$PUSH_ERR" >&2
     echo "The next save (or an explicit push) retries it." >&2
     briefcache_invalidate 2>/dev/null || true
     progress_result local-only "Saved locally, but the push failed" "replicant push"

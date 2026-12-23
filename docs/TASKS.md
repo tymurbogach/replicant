@@ -3,10 +3,16 @@
 Complete one small, verifiable phase at a time. Update this file and [ROADMAP.md](ROADMAP.md)
 together. Planning does not authorize implementation, installation, commits, or publication.
 
-## Release 0.44.0 (2026-12-23, branch `polish-0.44`)
+## Release 0.44.1 (2026-12-23)
 
-Status: implemented and verified. The merge, the push, the tag and the marketplace request wait for
-an explicit request.
+Status: implemented and verified. Version 0.44.0 reached `main` without a tag. Version 0.44.1 adds
+the fix that the marketplace review asked for in issue 17411.
+
+| Part | Result |
+| --- | --- |
+| Push destination | Every push goes to one github.com repo that GitHub confirms as private. |
+
+## Release 0.44.0 (2026-12-23)
 
 | Part | Result |
 | --- | --- |
@@ -18,7 +24,7 @@ an explicit request.
 | Documentation | A short README, a new [guide](guide.md), and pictures from invented machines. |
 | Tests | `run-all.sh` runs its independent parts at the same time. No mutation is stale. |
 
-After the push: wait for CI, tag `v0.44.0`, then file the **Plugin verification** issue in the
+After the push of 0.44.1: wait for CI, tag `v0.44.1`, then file the **Plugin verification** issue in the
 marketplace with the exact commit. `main` must not move while that issue is open.
 
 Not done: translations, and a pinned commit for themes.

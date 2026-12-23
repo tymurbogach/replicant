@@ -90,7 +90,7 @@ discard_all
 
 section "push interruption keeps the local commit and resumes"
 REMOTE="$TMP/remote.git"; git init --bare -q -b main "$REMOTE"
-git -C "$REPO" remote add origin "$REMOTE"; git -C "$REPO" push -q -u origin main
+git -C "$REPO" remote add origin "$(github_remote "$REMOTE")"; git -C "$REPO" push -q -u origin main
 printf 'push interruption\n' >> "$HOME/.config/hypr/input.lua"
 before=$(head_now); start_save_and_stop push; release; after=$(head_now)
 check "push interruption keeps the local commit" "0" "$( [[ "$before" != "$after" ]] && echo 0 || echo 1 )"

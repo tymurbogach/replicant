@@ -30,6 +30,9 @@ The commands below assume that `replicant` is on your `PATH`. To put it there, r
 Setup needs GitHub to answer that the repo is **private**. Any other answer stops it before it
 changes anything on this machine. Check `gh auth login` and the network, then try again.
 
+Every later push asks the same question, so each machine needs `gh auth login`. Without an answer,
+the save stays on this machine, and `replicant push` sends it later.
+
 In a terminal, the same steps are `replicant create --push`, `replicant key init` and
 `replicant save --all --auto`.
 

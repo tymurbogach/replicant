@@ -347,7 +347,7 @@ fi
 section "vault index changes mark secrets unpushed"
 if repo_has_vault 2>/dev/null; then
   git init -q --bare -b main "$TMP/up-g5.git" 2>/dev/null
-  git -C "$REPO_DIR" remote add origin "$TMP/up-g5.git" 2>/dev/null || true
+  git -C "$REPO_DIR" remote add origin "$(github_remote "$TMP/up-g5.git")" 2>/dev/null || true
   git -C "$REPO_DIR" add -A >/dev/null 2>&1
   git -C "$REPO_DIR" commit -qm "g5 pushed base" >/dev/null 2>&1 || true
   git -C "$REPO_DIR" push -q -u origin main >/dev/null 2>&1 || true

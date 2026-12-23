@@ -50,5 +50,7 @@ Every repository mutation runs through the transaction journal in
 `transactions/`: worktree saves commit a candidate, fast-forward only from
 the recorded base, and push after activation. Shape writes (scope, policy,
 track, keys, create) commit selected paths directly. A failed push keeps the
-local commit with its journal for `tx resume`. Machine-local files
+local commit with its journal for `tx resume`. Every push goes through
+`repo_push_verified` in `bin/lib/repo.sh`: one push address, on github.com,
+that GitHub confirms as PRIVATE, and pinned for that push. Machine-local files
 (`incoming`, `cache/state.json`, `key-rotation.json`) never enter the repo.

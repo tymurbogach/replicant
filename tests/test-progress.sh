@@ -32,7 +32,7 @@ run() { "$CLI" "$@" 2>&1; }
 section "progress-json streams stages and a success result"
 run init >/dev/null 2>&1
 REMOTE="$TMP/remote.git"; git init --bare -q -b main "$REMOTE"
-git -C "$REPO" remote add origin "$REMOTE"
+git -C "$REPO" remote add origin "$(github_remote "$REMOTE")"
 printf 'progress fixture\n' >> "$HOME/.config/hypr/input.lua"
 "$CLI" --progress-json save --all --auto >"$TMP/out.txt" 2>"$TMP/err.txt"
 save_rc=$?

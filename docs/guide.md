@@ -206,7 +206,17 @@ stay at mode 600). Nothing outside `$HOME` is written without a word: you get th
 700). Journals live in `~/.local/share/replicant/transactions/` and are removed on success; a
 failed push keeps the commit with its journal for retry. Caches in `~/.local/share/replicant/cache/`
 hold no secret content. `purge` previews by default and keeps the repo and the keys for recovery.
-`purge --repo` deletes both, so export the key first. Your data repo is **private and yours**. This repo holds only the plugin's code.
+`purge --repo` deletes both, so export the key first.
+
+Your data repo is **private and yours**. Before each push, Replicant reads the address that Git
+pushes to, asks GitHub if that repo is private, and pushes to that address only. It refuses these:
+
+- A public repo, or a visibility that GitHub does not confirm.
+- An address that is not a `github.com` repo. An SSH host alias from `~/.ssh/config` is one of them.
+- More than one push address, or a Git rule that rewrites the address.
+
+A refused push keeps the commit on this machine and names the cause. This repo holds only the
+plugin's code.
 
 ## Update
 

@@ -146,7 +146,7 @@ check "…and the cleanup saves again" "0" \
   "$(run status --json --brief --no-fetch | jq -r .unsaved)"
 
 section "a push that fails keeps the commit and says so"
-git -C "$REPO" remote add origin /nonexistent/remote.git 2>/dev/null
+git -C "$REPO" remote add origin git@github.com:test/missing.git 2>/dev/null
 printf 'one more\n' >> "$HOME/.config/hypr/input.lua"
 before=$(head_now)
 rc=0; out=$(run save --all --auto) || rc=$?
@@ -201,7 +201,7 @@ section "push reports the same outcomes as save"
 out=$(run push 2>&1; echo "rc=$?")
 check "no remote is not a failure" "1" "$(grep -c 'rc=0' <<<"$out" || true)"
 check_contains "…naming the next step" "create --push" "$out"
-git -C "$REPO" remote add origin /nonexistent/remote.git 2>/dev/null
+git -C "$REPO" remote add origin git@github.com:test/missing.git 2>/dev/null
 printf 'push me\n' >> "$HOME/.config/hypr/input.lua"
 run save --all --auto --no-push >/dev/null 2>&1
 rc=0; out=$(run push 2>&1) || rc=$?

@@ -167,7 +167,7 @@ check "committed but never pushed → unpushed" "unpushed" "$(state_of hypr/inpu
 
 # Give it an upstream and push, and the same file must flip to "saved".
 git init -q --bare "$TMP/remote.git"
-git -C "$REPO_DIR" remote add origin "$TMP/remote.git"
+git -C "$REPO_DIR" remote add origin "$(github_remote "$TMP/remote.git")"
 git -C "$REPO_DIR" push -q -u origin HEAD >/dev/null 2>&1
 configs=$(build_configs_json)
 check "pushed → saved"  "saved" "$(state_of hypr/input.lua)"

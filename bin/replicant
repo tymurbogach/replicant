@@ -1724,15 +1724,21 @@ cmd_doctor() {
     if [[ -z "$url" ]]; then
       chk_warn "no remote — nothing is backed up off this machine"
     else
-      chk_ok "remote $url"
-      local slug vis
-      slug=$(printf '%s' "$url" | sed -E 's#(https://github.com/|git@github.com:)##; s/\.git$//')
-      vis=$(timeout 10 gh repo view "$slug" --json visibility --jq .visibility 2>/dev/null || echo "")
-      case "$vis" in
-        PRIVATE) chk_ok "remote is PRIVATE" ;;
-        PUBLIC)  chk_bad "remote is PUBLIC and this repo holds secrets — gh repo edit $slug --visibility private" ;;
-        *)       chk_warn "could not read the remote's visibility (offline, or no access)" ;;
-      esac
+      chk_ok "remote $(repo_url_public "$url")"
+      # The push address, not the fetch one: that is where the secrets go.
+      local slug vis why
+      if why=$(repo_push_target "$REPO_DIR" 2>&1); then
+        repo_push_target "$REPO_DIR"
+        slug="$REPO_PUSH_SLUG"
+        vis=$(timeout 10 gh repo view "github.com/$slug" --json visibility --jq .visibility 2>/dev/null || echo "")
+        case "$vis" in
+          PRIVATE) chk_ok "remote is PRIVATE" ;;
+          PUBLIC)  chk_bad "remote is PUBLIC and this repo holds secrets — gh repo edit $slug --visibility private" ;;
+          *)       chk_warn "could not read the remote's visibility (offline, or no access), so a push would stop" ;;
+        esac
+      else
+        chk_bad "$(head -n1 <<<"$why" | sed 's/^not pushed: /a push would stop: /')"
+      fi
     fi
     [[ "$(repo_hooks_path)" == ".githooks" ]] \
       && chk_ok "pre-commit secret scan enabled" \

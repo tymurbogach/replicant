@@ -102,7 +102,7 @@ on desktop track "$D/.local/bin/my-script" >/dev/null 2>&1
 on desktop key init >/dev/null 2>&1
 git -C "$DREPO" config user.email t@example.com
 git -C "$DREPO" config user.name Test
-git -C "$DREPO" remote add origin "$TMP/origin.git" 2>/dev/null
+git -C "$DREPO" remote add origin "$(github_remote "$TMP/origin.git")" 2>/dev/null
 on_copy desktop >/dev/null 2>&1
 git -C "$DREPO" add -A >/dev/null 2>&1
 git -C "$DREPO" commit -q -m "desktop" >/dev/null 2>&1
@@ -246,7 +246,7 @@ printf 'monitor = eDP-1, 1920x1200, auto\n' > "$L/.config/hypr/monitors.lua"
 LAPTOP_MONITORS=$(cat "$L/.config/hypr/monitors.lua")
 
 section "the laptop clones and looks before it leaps"
-on laptop clone "$TMP/origin.git" >/dev/null 2>&1
+on laptop clone "$(github_remote "$TMP/origin.git")" >/dev/null 2>&1
 LREPO="$TMP/laptop/replicant/repo"
 check_true "the clone arrived" test -d "$LREPO/.git"
 # Secrets travel encrypted: the laptop adopts the desktop's key the same way
@@ -321,7 +321,7 @@ mkdir -p "$THIRD/home/.config/hypr"
 printf 'monitor = eDP-2, 2880x1800\n' > "$THIRD/home/.config/hypr/monitors.lua"
 LAPTOP_KEPT=$(cat "$LREPO/profiles/laptop/config/hypr/monitors.lua")
 HOME="$THIRD/home" OMARCHY_REPLICANT_HOME="$THIRD/rep" REPLICANT_MACHINE=lap2 \
-  "$CLI" clone "$TMP/origin.git" >/dev/null 2>&1
+  "$CLI" clone "$(github_remote "$TMP/origin.git")" >/dev/null 2>&1
 T3="$THIRD/rep/repo"
 git -C "$T3" config user.email t@example.com; git -C "$T3" config user.name Test
 # Like any second machine with secrets on the repo, it adopts the key first:

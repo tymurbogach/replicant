@@ -35,7 +35,7 @@ core_backup >/dev/null 2>&1
 git -C "$REPO" add -A >/dev/null 2>&1
 git -C "$REPO" commit -q -m initial >/dev/null 2>&1
 REMOTE_FIXTURE="$TMP/fixture.git"; git init -q --bare "$REMOTE_FIXTURE"
-git -C "$REPO" remote add origin "$REMOTE_FIXTURE" 2>/dev/null
+git -C "$REPO" remote add origin "$(github_remote "$REMOTE_FIXTURE")" 2>/dev/null
 git -C "$REPO" push -q -u origin main 2>/dev/null
 
 section "every mutator refuses an unwritable journal before mutating"
@@ -204,7 +204,7 @@ check "…with every racer either committed or cleanly refused" "0" \
 
 section "an interrupted push keeps the transaction for resume"
 REMOTE="$TMP/remote.git"; git init -q --bare "$REMOTE"
-git -C "$REPO" remote set-url origin "$REMOTE" 2>/dev/null
+git -C "$REPO" remote set-url origin "$(github_remote "$REMOTE")" 2>/dev/null
 git -C "$REPO" push -q -u origin main 2>/dev/null
 mkdir -p "$TMP/sleepbin"
 # The stub replaces git for one push: after 2 seconds it delivers the chosen
@@ -258,7 +258,7 @@ done
 unset REPLICANT_TX_KILL_MARKER REPLICANT_TX_SIG
 
 section "a failed shape push keeps its commit and its journal"
-git -C "$REPO" remote set-url origin /nonexistent/shape.git 2>/dev/null
+git -C "$REPO" remote set-url origin git@github.com:test/missing.git 2>/dev/null
 before=$(head_now)
 out=$(run scope hypr/hyprlock.conf profile 2>&1); rc=$?
 check "the shape reports the failed push" "1" "$rc"
@@ -269,7 +269,7 @@ check "…and its journal for resume" "1" "$(run tx list 2>/dev/null | grep -c .
 for _tx in $(run tx list 2>/dev/null | cut -f1); do run tx discard "$_tx" --force >/dev/null 2>&1; done
 run scope hypr/hyprlock.conf shared >/dev/null 2>&1
 for _tx in $(run tx list 2>/dev/null | cut -f1); do run tx discard "$_tx" --force >/dev/null 2>&1; done
-git -C "$REPO" remote set-url origin "$REMOTE_FIXTURE" 2>/dev/null
+git -C "$REPO" remote set-url origin "$(github_remote "$REMOTE_FIXTURE")" 2>/dev/null
 git -C "$REPO" push -q -u origin main 2>/dev/null
 
 if command -v age >/dev/null 2>&1 && command -v age-keygen >/dev/null 2>&1 \

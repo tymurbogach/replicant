@@ -235,7 +235,7 @@ core_bulk_transact() {
       (( rc == 0 )) && [[ -n "$candidate" ]] && tx_mark_committed "$txdir" "$candidate" "$base" "bulk-$action" "bulk: $action ${#args[@]} entries" "${args[@]}"
       if (( rc == 0 )) && git -C "$REPO_DIR" remote get-url origin >/dev/null 2>&1; then
         progress_stage publish false "Publishing"
-        git -C "$txrepo" push -q origin "HEAD:refs/heads/$branch" || rc=$?
+        repo_push_verified "$txrepo" -q origin "HEAD:refs/heads/$branch" || rc=$?
       fi
       if (( rc == 0 )) && [[ -n "$candidate" && "$candidate" != "$base" ]]; then
         git -C "$REPO_DIR" fetch -q --no-tags "$txrepo" HEAD || rc=$?

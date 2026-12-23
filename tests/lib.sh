@@ -28,6 +28,29 @@ for _stub in sudo pkexec systemctl hyprctl omarchy gh xdg-open notify-send \
   chmod +x "$STUB_DIR/$_stub"
 done
 unset _stub
+
+# A push goes only to a private repo on github.com, and no variable turns that
+# off. So a bare repo on this disk answers as one: github_remote <bare repo>
+# prints its address, tests/fixtures/github-ssh serves it, and this gh says
+# what $GITHUB_VISIBILITY holds for test/*.
+export REPLICANT_FIXTURE_GITHUB="$STUB_DIR/github"
+export GIT_SSH_VARIANT=ssh
+GIT_SSH_COMMAND="$(printf '%q' "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/fixtures/github-ssh")"
+export GIT_SSH_COMMAND
+mkdir -p "$REPLICANT_FIXTURE_GITHUB/test"
+cat > "$STUB_DIR/gh" <<SH
+#!/bin/sh
+echo "gh \$*" >> "$STUB_LOG"
+case "\$*" in
+  "repo view github.com/test/"*" --json visibility"*) echo "\${GITHUB_VISIBILITY-PRIVATE}"; exit 0 ;;
+esac
+exit 97
+SH
+github_remote() {
+  local name; name="$(basename -- "$1")"
+  ln -sfn -- "$1" "$REPLICANT_FIXTURE_GITHUB/test/${name%.git}.git"
+  printf 'git@github.com:test/%s.git\n' "${name%.git}"
+}
 export PATH="$STUB_DIR:$PATH"
 
 # git reads the global config of the person who runs the suite. A fake $HOME

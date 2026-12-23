@@ -100,7 +100,8 @@ To move the icon, run
 - A restore, a reset and a purge print their plan first, and write only with `--apply`.
 - Every file that Replicant overwrites stays beside it as `<file>.bak.<epoch>`.
 - The key stays on your machine. The repo holds only its public half.
-- Setup stops if GitHub does not confirm that your repo is **private**.
+- Every push first asks GitHub if your repo is **private**. Any other answer stops the push, and
+  your commit waits on this machine.
 - Nothing outside your home folder is written without a word. You get the exact `sudo` command.
 
 ## Requirements
