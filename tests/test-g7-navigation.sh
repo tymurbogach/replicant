@@ -31,7 +31,7 @@ has "the reader close path restores navigation" 'root\.closeTransient\(\)' "$PAN
 has "create dialog cancellation restores navigation" 'function closeCreateDialog\(\)' "$PANEL"
 has "clone dialog cancellation restores navigation" 'function closeCloneDialog\(\)' "$PANEL"
 has "Clone existing opens the URL dialog" 'function doClone\(\)[[:space:]]*\{ root\.openCloneDialog\(\) \}' "$PANEL"
-has "clone submits the pasted URL through the controller" 'controller\.run\("clone", \[root\.cli, "clone", url\]' "$PANEL"
+has "clone submits the pasted URL through the controller" 'jobController\.run\("clone", \[root\.cli, "clone", url\]' "$PANEL"
 has_not "clone does not open a terminal without a URL" 'function doClone\(\)[[:space:]]*\{ root\.runVisible' "$PANEL"
 has "refreshes do not consume an open transient snapshot" 'root\.navigationSnapshot && root\.transientView === ""' "$PANEL"
 has "successful tab navigation clears stale snapshots" 'root\.navigationSnapshot = null' "$PANEL"
@@ -48,7 +48,7 @@ has "restoration restores surviving selections" 'R\.restoreSelection\(rows, snap
 has "restoration maps keyboard focus by stable id" 'R\.focusIndexFor\(root\.keyboardFocusItems' "$PANEL"
 has "errors stay visible until dismissal" 'panel\.lastOutput !== ""' "$RESULT"
 has "result bar derives its visible message" 'property string resultLine: R\.resultLine\(root\.lastOutput' "$PANEL"
-has "only exclusive work blocks conflicting actions" 'controller\.currentMeta\.exclusive === true' "$PANEL"
+has "only exclusive work blocks conflicting actions" 'jobController\.currentMeta\.exclusive === true' "$PANEL"
 
 echo
 if (( fail == 0 )); then printf '\033[32mAll %d checks passed.\033[0m\n' "$pass"; exit 0

@@ -138,7 +138,7 @@ ShellRoot {
           p.shortcutsLoaded = true
           p.suggestLoaded = true
           p.backupsLoaded = true
-          p.opened = true
+          p.controller.show()
         } else p.open()
         p.activeTab = Quickshell.env("SHOT_TAB") || "overview"
         var cards = (Quickshell.env("SHOT_CARDS") || "").split(",").filter(function(s) { return s !== "" })

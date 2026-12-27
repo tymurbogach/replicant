@@ -583,8 +583,8 @@ why: bulk confirmations show user-facing actions
 ---
 file: Panel.qml
 suite: test-usability.sh
-from:   function doSave() { root.busyLabel = "Saving to GitHub…"; controller.run("save", [root.cli, "save", "--all", "--auto"], { label: "Save", cancelable: true }) }
-to:   function doSave() { root.busyLabel = "Saving to GitHub…"; controller.run("save", [root.cli, "save", "--auto"], { label: "Save", cancelable: true }) }
+from:   function doSave() { root.busyLabel = "Saving to GitHub…"; jobController.run("save", [root.cli, "save", "--all", "--auto"], { label: "Save", cancelable: true }) }
+to:   function doSave() { root.busyLabel = "Saving to GitHub…"; jobController.run("save", [root.cli, "save", "--auto"], { label: "Save", cancelable: true }) }
 why: the panel Save uses the complete canonical transaction
 ---
 file: Panel.qml
