@@ -107,11 +107,11 @@ check_false "the removed copy action has no handler" grep -qF 'doBackup' "$PANEL
 check_true "the main Save uses the canonical full transaction" \
   grep -qF '[root.cli, "save", "--all", "--auto"]' "$PANEL"
 check_true "Untrack has its own result job" \
-  grep -qF 'controller.run("untrack", [root.cli, "untrack", id], { label: "Untrack" })' "$PANEL"
+  grep -qF 'jobController.run("untrack", [root.cli, "untrack", id], { label: "Untrack" })' "$PANEL"
 check_true "Forget has its own result job" \
-  grep -qF 'controller.run("forget", [root.cli, "forget", arg], { label: "Forget" })' "$PANEL"
+  grep -qF 'jobController.run("forget", [root.cli, "forget", arg], { label: "Forget" })' "$PANEL"
 check_true "backup removal has its own result job" \
-  grep -qF 'controller.run("prune-backups", [root.cli, "backups", "--prune", "--apply"], { label: "Remove backups" })' "$PANEL"
+  grep -qF 'jobController.run("prune-backups", [root.cli, "backups", "--prune", "--apply"], { label: "Remove backups" })' "$PANEL"
 check_false "bulk confirmations hide internal action identifiers" \
   grep -qF '"Apply '\''" + action + "'\'' to "' "$PANEL"
 

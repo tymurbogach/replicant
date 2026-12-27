@@ -35,12 +35,12 @@ Panel {
   property var repoState: ({ initialized: false, entries: [], settings: [], categories: [], setting_groups: [], machines: [] })
   readonly property string remoteState: String(root.repoState.remote_state || (root.repoState.remote ? "synced" : "local-only"))
   readonly property string remoteStateText: R.remoteStateWord(root.remoteState)
-  readonly property bool controllerCancelAllowed: controller.cancelAllowed
-  readonly property string stageText: controller.stage === "scanning" ? "Scanning…"
-      : controller.stage === "encrypting" ? "Encrypting…"
-      : controller.stage === "committing" ? "Committing…"
-      : controller.stage === "publishing" ? "Publishing…"
-      : root.busyLabel || String(controller.currentMeta.label || "Working…")
+  readonly property bool controllerCancelAllowed: jobController.cancelAllowed
+  readonly property string stageText: jobController.stage === "scanning" ? "Scanning…"
+      : jobController.stage === "encrypting" ? "Encrypting…"
+      : jobController.stage === "committing" ? "Committing…"
+      : jobController.stage === "publishing" ? "Publishing…"
+      : root.busyLabel || String(jobController.currentMeta.label || "Working…")
   // True once a real status response has come back at least once. Gates the
   // "no repo yet — create one" screen: showing it before we know the state let
   // a stray click re-point an already-configured remote (a real incident).
@@ -393,12 +393,12 @@ Panel {
   // The controller serializes every process. A running command does not by
   // itself block a different accepted action, so only a future command marked
   // exclusive may disable conflicting controls.
-  readonly property bool busy: controller.busy && controller.currentMeta.exclusive === true
-  readonly property bool operationRunning: controller.busy
-  readonly property bool saving: controller.isRunning("save")
-  readonly property bool pulling: controller.isRunning("pull")
-  readonly property bool checking: controller.isRunning("doctor")
-  readonly property bool updateChecking: root.updateForcePending || controller.isRunning("update-check")
+  readonly property bool busy: jobController.busy && jobController.currentMeta.exclusive === true
+  readonly property bool operationRunning: jobController.busy
+  readonly property bool saving: jobController.isRunning("save")
+  readonly property bool pulling: jobController.isRunning("pull")
+  readonly property bool checking: jobController.isRunning("doctor")
+  readonly property bool updateChecking: root.updateForcePending || jobController.isRunning("update-check")
   readonly property bool statusRefreshing: hostWidget ? hostWidget.statusRefreshing === true : false
   property string busyLabel: ""
 
@@ -412,7 +412,7 @@ Panel {
   readonly property string mono: "monospace"
 
   readonly property bool ready: !!(repoState && repoState.initialized === true)
-  ReplicantController { id: controller; cli: root.cli }
+  ReplicantController { id: jobController; cli: root.cli }
 
   // ── icons ─────────────────────────────────────────────────────────────────
   // Held as Material Design Icon CODE POINTS, not as pasted glyphs. Two reasons:
@@ -772,16 +772,16 @@ Panel {
 
   // The panel has no subject field. Save every class of data in one transaction
   // and let the CLI derive the commit subject from the changed paths.
-  function doSave() { root.busyLabel = "Saving to GitHub…"; controller.run("save", [root.cli, "save", "--all", "--auto"], { label: "Save", cancelable: true }) }
-  function cancelSave() { if (controller.cancel()) root.busyLabel = "Cancelling save…" }
-  function doRetryPush() { root.busyLabel = "Publishing local commits…"; controller.run("push", [root.cli, "push"], { label: "Retry push" }) }
-  function doPull()     { root.busyLabel = "Pulling from GitHub…"; controller.run("pull", [root.cli, "pull"], { label: "Pull" }) }
-  function doDoctor()   { root.busyLabel = "Running the health check…"; controller.run("doctor", [root.cli, "doctor"], { label: "Health check" }) }
+  function doSave() { root.busyLabel = "Saving to GitHub…"; jobController.run("save", [root.cli, "save", "--all", "--auto"], { label: "Save", cancelable: true }) }
+  function cancelSave() { if (jobController.cancel()) root.busyLabel = "Cancelling save…" }
+  function doRetryPush() { root.busyLabel = "Publishing local commits…"; jobController.run("push", [root.cli, "push"], { label: "Retry push" }) }
+  function doPull()     { root.busyLabel = "Pulling from GitHub…"; jobController.run("pull", [root.cli, "pull"], { label: "Pull" }) }
+  function doDoctor()   { root.busyLabel = "Running the health check…"; jobController.run("doctor", [root.cli, "doctor"], { label: "Health check" }) }
   function loadSetupStatus() {
     if (root.setupStatusLoading) return false
     root.setupStatusLoading = true
     root.setupStatusError = ""
-    return controller.run("setup-status", [root.cli, "setup-status", "--json"], { busy: false, background: true })
+    return jobController.run("setup-status", [root.cli, "setup-status", "--json"], { busy: false, background: true })
   }
   function githubReady() { return root.setupStatus.github && root.setupStatus.github.authenticated === true && root.setupStatus.github.reachable === true }
   function sshReady() { return root.setupStatus.ssh && root.setupStatus.ssh.authenticated === true && root.setupStatus.ssh.reachable === true }
@@ -819,7 +819,7 @@ Panel {
     root.cloneDialogOpen = false
     root.transientView = ""
     root.busyLabel = "Connecting to your private repo…"
-    controller.run("clone", [root.cli, "clone", url], { label: "Connect repo", exclusive: true })
+    jobController.run("clone", [root.cli, "clone", url], { label: "Connect repo", exclusive: true })
   }
   function createRepo() {
     var name = root.createRepoName.trim()
@@ -835,14 +835,14 @@ Panel {
     if (root.shortcutsLoaded || root.shortcutsLoading) return false
     root.shortcutsLoading = true
     root.shortcutsError = ""
-    return controller.run("shortcuts", [root.cli, "shortcuts", "--json"], { busy: false, background: true })
+    return jobController.run("shortcuts", [root.cli, "shortcuts", "--json"], { busy: false, background: true })
   }
   function loadSettings() {
     if (root.settingsLoaded || root.settingsLoading) return false
     if (!root.ready) return false
     root.settingsLoading = true
     root.settingsError = ""
-    return controller.run("settings", [root.cli, "settings", "--json"], { busy: false, background: true })
+    return jobController.run("settings", [root.cli, "settings", "--json"], { busy: false, background: true })
   }
   function retrySettings() {
     root.settingsError = ""
@@ -855,7 +855,7 @@ Panel {
     if (root.opened && root.activeTab === "settings" && root.ready) root.loadSettings()
   }
   function loadLog() {
-    controller.run("log", [root.cli, "log", "--json", "-n", String(root.logCount)], { busy: false, background: true })
+    jobController.run("log", [root.cli, "log", "--json", "-n", String(root.logCount)], { busy: false, background: true })
   }
 
   // Open the editor. Deliberately NOT through
@@ -866,7 +866,7 @@ Panel {
   // waited on, so the CLI says whether it actually waited.
   function doEdit(id) {
     root.openTransient("edit")
-    var accepted = controller.run("edit", [root.cli, "edit", id, "--wait"], { busy: false })
+    var accepted = jobController.run("edit", [root.cli, "edit", id, "--wait"], { busy: false })
     if (!accepted) { root.transientView = ""; return false }
     root.lastOk = true; root.lastWarn = false; root.lastCancelled = false
     root.lastOutput = "Opening " + id + " in your editor…"
@@ -879,7 +879,7 @@ Panel {
   function doDiff(id) {
     root.viewerRowId = id
     root.openViewer(id, "Loading…", "diff")
-    return controller.run("diff", [root.cli, "diff", id], { busy: false })
+    return jobController.run("diff", [root.cli, "diff", id], { busy: false })
   }
 
   function moveDiff(delta) {
@@ -895,7 +895,7 @@ Panel {
 
   function doSaveFile(id) {
     root.busyLabel = "Saving " + id + "…"
-    controller.run("save-file", [root.cli, "save-file", id, "-m", "config: update " + id],
+    jobController.run("save-file", [root.cli, "save-file", id, "-m", "config: update " + id],
                    { label: "Save file", cancelable: true })
   }
   function copyPath(path, secret) {
@@ -903,11 +903,11 @@ Panel {
     root.busyLabel = "Copying path…"
     // No shell: wl-copy takes the text as an argument, so a path with
     // $(...), backticks or quotes is copied literally and never interpreted.
-    controller.run("copy-path", ["wl-copy", "--", String(path)], { label: "Copy path" })
+    jobController.run("copy-path", ["wl-copy", "--", String(path)], { label: "Copy path" })
   }
   function copyViewerText() {
     if (root.viewerText === "") return
-    controller.run("copy-output", ["wl-copy", "--", root.viewerText],
+    jobController.run("copy-output", ["wl-copy", "--", root.viewerText],
                    { label: "Copy output", busy: false })
   }
   function executeBulk(action) {
@@ -929,7 +929,7 @@ Panel {
     var scopeIds = action.indexOf("scope-") === 0 ? root.selectedIds.slice() : []
     var previousSelectedIds = root.selectedIds.slice()
     var previousSelectionAnchor = root.selectionAnchor
-    var accepted = controller.run("bulk", cmd, {
+    var accepted = jobController.run("bulk", cmd, {
       label: R.bulkActionDescription(action), bulkAction: action, scopeIds: scopeIds,
       previousSelectedIds: previousSelectedIds, previousSelectionAnchor: previousSelectionAnchor
     })
@@ -964,7 +964,7 @@ Panel {
 
   function doSetSetting(id, value) {
     root.busyLabel = "Saving " + id + "…"
-    controller.run("setting", [root.cli, "set", id, String(value)], { label: "Setting " + id })
+    jobController.run("setting", [root.cli, "set", id, String(value)], { label: "Setting " + id })
   }
 
   // Manual apply actions. Only the shell restart asks first: it closes the
@@ -977,17 +977,17 @@ Panel {
   function doApplyShell() {
     root.applyBusy = true
     root.busyLabel = "Restarting the shell…"
-    controller.run("apply-shell", [root.cli, "apply", "shell", "--apply"], { label: "Restart shell" })
+    jobController.run("apply-shell", [root.cli, "apply", "shell", "--apply"], { label: "Restart shell" })
   }
   function doApplyHyprland() {
     root.applyBusy = true
     root.busyLabel = "Reloading Hyprland…"
-    controller.run("apply-hyprland", [root.cli, "apply", "hyprland", "--apply"], { label: "Reload Hyprland" })
+    jobController.run("apply-hyprland", [root.cli, "apply", "hyprland", "--apply"], { label: "Reload Hyprland" })
   }
   function doApplyTerminal() {
     root.applyBusy = true
     root.busyLabel = "Restarting terminals…"
-    controller.run("apply-terminal", [root.cli, "apply", "terminal", "--apply"], { label: "Restart terminals" })
+    jobController.run("apply-terminal", [root.cli, "apply", "terminal", "--apply"], { label: "Restart terminals" })
   }
 
   // Jump from a setting to the Configs row that owns its file.
@@ -1077,7 +1077,7 @@ Panel {
 
   function executeRevert(id, to) {
     root.busyLabel = "Reverting " + id + "…"
-    controller.run("setting", [root.cli, "revert", id, "--to", to], { label: "Setting " + id })
+    jobController.run("setting", [root.cli, "revert", id, "--to", to], { label: "Setting " + id })
   }
 
   function askRestoreFile(row) {
@@ -1105,7 +1105,7 @@ Panel {
   property bool scopeAwaitingStatus: false
   property int scopePending: 0
   function setScope(id, scope) {
-    var accepted = controller.run("scope", [root.cli, "scope", id, scope],
+    var accepted = jobController.run("scope", [root.cli, "scope", id, scope],
                                   { jobId: id, label: "Sync", requestedScope: scope,
                                     previousSelectedIds: root.selectedIds.slice(),
                                     previousSelectionAnchor: root.selectionAnchor })
@@ -1129,7 +1129,7 @@ Panel {
     root.scopeOverrides = next
   }
   function scopeChangeQueued(id) {
-    return controller.queue.some(function(job) {
+    return jobController.queue.some(function(job) {
       var meta = job.meta || ({})
       if (job.job === "scope") return String(meta.jobId || "") === String(id)
       if (job.job === "bulk" && String(meta.bulkAction || "").indexOf("scope-") === 0)
@@ -1178,7 +1178,7 @@ Panel {
     if (root.suggestLoaded || root.suggestLoading) return false
     root.suggestLoading = true
     root.suggestError = ""
-    return controller.run("suggest", [root.cli, "suggest", "--json"], { busy: false, background: true })
+    return jobController.run("suggest", [root.cli, "suggest", "--json"], { busy: false, background: true })
   }
   function reloadSuggestions() { root.suggestLoaded = false; root.loadSuggestions() }
   property string addMode: "suggest"
@@ -1187,9 +1187,9 @@ Panel {
     if (m === "browse" && !root.browseData.dir) root.browseTo(root.repoState.home || "~")
   }
   property var browseData: ({})
-  property bool browseLoading: controller.isRunning("browse")
+  property bool browseLoading: jobController.isRunning("browse")
   function browseTo(dir) {
-    controller.run("browse", [root.cli, "browse-json", dir], { busy: false })
+    jobController.run("browse", [root.cli, "browse-json", dir], { busy: false })
   }
   function browseUp() { if (root.browseData.parent) root.browseTo(root.browseData.parent) }
   // A path typed in. One that is not absolute starts at the folder shown.
@@ -1204,11 +1204,11 @@ Panel {
     root.busyLabel = "Tracking " + root.pretty(path) + "…"
     var cmd = [root.cli, "track", path]
     if (kind === "secret") cmd.push("--secret")
-    controller.run("track", cmd, { label: "Track" })
+    jobController.run("track", cmd, { label: "Track" })
   }
   function doUntrack(id) {
     root.busyLabel = "Untracking " + id + "…"
-    controller.run("untrack", [root.cli, "untrack", id], { label: "Untrack" })
+    jobController.run("untrack", [root.cli, "untrack", id], { label: "Untrack" })
   }
 
   // ── the safety net, made visible ──────────────────────────────────────────
@@ -1223,7 +1223,7 @@ Panel {
     if (root.backupsLoaded || root.backupsLoading) return false
     root.backupsLoading = true
     root.backupsError = ""
-    return controller.run("backups", [root.cli, "backups-json"], { busy: false, background: true })
+    return jobController.run("backups", [root.cli, "backups-json"], { busy: false, background: true })
   }
   function reloadBackups() { root.backupsLoaded = false; root.loadBackups() }
   // Newest per id (replicant.js, backupRows): undo takes the newest, so a row
@@ -1231,11 +1231,11 @@ Panel {
   readonly property var backupRows: R.backupRows(root.backups)
   function doUndo(id) {
     root.busyLabel = "Undoing " + id + "…"
-    controller.run("undo", [root.cli, "undo", id, "--apply"], { label: "Undo" })
+    jobController.run("undo", [root.cli, "undo", id, "--apply"], { label: "Undo" })
   }
   function doPruneBackups() {
     root.busyLabel = "Removing backups…"
-    controller.run("prune-backups", [root.cli, "backups", "--prune", "--apply"], { label: "Remove backups" })
+    jobController.run("prune-backups", [root.cli, "backups", "--prune", "--apply"], { label: "Remove backups" })
   }
 
   // Copies that left the repo, by the commit that removed them. Git history
@@ -1249,7 +1249,7 @@ Panel {
     if (root.deletedLoaded || root.deletedLoading) return false
     root.deletedLoading = true
     root.deletedError = ""
-    return controller.run("deleted", [root.cli, "deleted", "--json"], { busy: false, background: true })
+    return jobController.run("deleted", [root.cli, "deleted", "--json"], { busy: false, background: true })
   }
   function reloadDeleted() { root.deletedLoaded = false; root.deletedShown = 8; root.loadDeleted() }
   function askRecover(item) {
@@ -1301,7 +1301,7 @@ Panel {
   function checkUpdates(force) {
     if (force === true && root.updateForcePending) return false
     if (force !== true && Date.now() - root.updateLastCheckAt < 60000) return false
-    var result = controller.run("update-check", force === true ? [root.cli, "update-check", "--json", "--fetch"]
+    var result = jobController.run("update-check", force === true ? [root.cli, "update-check", "--json", "--fetch"]
                                                                 : [root.cli, "update-check", "--json"],
                                 { busy: false, background: force !== true, forced: force === true })
     if (result === "") return false
@@ -1377,10 +1377,10 @@ Panel {
     else if (a === "key-init")       { root.busyLabel = "Creating encryption key…"; command = [root.cli, "key", "init"]; label = "Create key" }
     else if (a === "apply-shell")      { root.doApplyShell(); return }
     else if (a === "untrack")      { root.doUntrack(arg); return }
-    else if (a === "forget")       { root.busyLabel = "Forgetting " + arg + "…"; controller.run("forget", [root.cli, "forget", arg], { label: "Forget" }); return }
+    else if (a === "forget")       { root.busyLabel = "Forgetting " + arg + "…"; jobController.run("forget", [root.cli, "forget", arg], { label: "Forget" }); return }
     else if (a === "undo")          { root.doUndo(arg); return }
     else if (a === "prune-backups") { root.doPruneBackups(); return }
-    else if (a === "update")        { root.busyLabel = "Updating Replicant…"; controller.run("update", [root.cli, "update", "--yes", "--restart"], { label: "Update" }); return }
+    else if (a === "update")        { root.busyLabel = "Updating Replicant…"; jobController.run("update", [root.cli, "update", "--yes", "--restart"], { label: "Update" }); return }
     else if (a === "create-repo") {
       var createParts = arg.split("|")
       root.busyLabel = "Creating your private repo…"
@@ -1394,7 +1394,7 @@ Panel {
       return
     }
     else return
-    if (command) controller.run("danger", command, { label: label })
+    if (command) jobController.run("danger", command, { label: label })
   }
 
   // ── install, with the marketplace's facts in front of the consent ─────────
@@ -1412,7 +1412,7 @@ Panel {
     }
     root.pendingInstall = { id: id, message: msg }
     root.busyLabel = "Checking " + id + " in the marketplace…"
-    controller.run("market-check", [root.cli, "install-plugin", id, "--check"], { busy: false })
+    jobController.run("market-check", [root.cli, "install-plugin", id, "--check"], { busy: false })
   }
 
   // Packages install with the exact official command, shown before consent.
@@ -1446,12 +1446,12 @@ Panel {
   // A dry run, read in full in the reader. It writes nothing.
   function runPreview(title, args) {
     root.openViewer(title, "Working out what would change…", "output")
-    controller.run("preview", [root.cli].concat(args), { busy: false })
+    jobController.run("preview", [root.cli].concat(args), { busy: false })
   }
 
   // Every write refreshes status on exit, so the badges never drift from disk.
   Connections {
-    target: controller
+    target: jobController
     function onStarted(job, meta) {
       if (meta.background !== true) { root.lastCancelled = false; root.lastWarn = false }
     }
@@ -1612,10 +1612,8 @@ Panel {
   implicitHeight: hostButton.implicitHeight
   Item { id: hostButton; implicitWidth: 0; implicitHeight: 0 }
 
-  property var bar
   property var anchorItem
   property var hostWidget
-  property bool opened: false
   function loadActiveTabData() {
     if (root.activeTab === "configs") root.loadSuggestions()
     if (root.activeTab === "restore") { root.loadBackups(); root.loadDeleted() }
@@ -1625,7 +1623,8 @@ Panel {
   // true, load whatever the visible tab needs instead of showing it empty.
   onReadyChanged: if (root.ready) root.loadActiveTabData()
   function open() {
-    root.opened = true; root.refresh()
+    root.controller.show()
+    root.refresh()
     root.loadActiveTabData()
     root.checkUpdates(false)
   }
@@ -1640,7 +1639,7 @@ Panel {
   }
   function close() {
     root.flushPendingSettings()
-    root.opened = false
+    root.controller.hide()
     root.viewerOpen = false
     root.keyboardHelpOpen = false
     root.createDialogOpen = false
